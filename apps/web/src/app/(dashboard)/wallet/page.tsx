@@ -1,25 +1,31 @@
 import { WalletConnection } from "@/components/wallet/wallet-connection";
+import { NativeBalance } from "@/components/wallet/native-balance";
 
 export default function WalletPage() {
   return (
     <div className="mx-auto max-w-5xl space-y-8">
       <section>
-        <p className="text-sm text-zinc-500">BNPay wallet infrastructure</p>
+        <p className="text-sm text-zinc-500">
+          BNPay wallet infrastructure
+        </p>
 
         <h1 className="mt-1 text-2xl font-bold tracking-tight text-zinc-950 sm:text-3xl">
           Your wallet
         </h1>
 
         <p className="mt-2 max-w-2xl text-sm leading-6 text-zinc-500">
-          Connect an existing wallet to BNPay. Your assets remain under
-          your control while we build the rest of the wallet experience.
+          Connect your wallet, inspect your onchain assets and manage
+          your network connection.
         </p>
       </section>
 
       <WalletConnection />
 
+      <NativeBalance />
+
       <p className="text-center text-xs text-zinc-400">
-        BNPay testnet development preview. No real payments are performed here.
+        BNPay testnet development preview. Testnet assets have no guaranteed
+        monetary value.
       </p>
     </div>
   );
