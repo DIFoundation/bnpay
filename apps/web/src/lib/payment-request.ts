@@ -1,0 +1,97 @@
+import { isAddress } from "viem";
+
+export const PAYMENT_REQUEST_SCHEMA = "onchain-finance:payment:v1";
+export const BNB_TESTNET_CHAIN_ID = 97;
+
+export const CONFIDENTIAL_USDC =
+  "0xbD875FBC6048461f703691793049Da082CeF9e78" as const;
+
+export const PAYMENT_TOKEN_DECIMALS = 6;
+
+export interface PaymentRequest {
+  schema: typeof PAYMENT_REQUEST_SCHEMA;
+  chainId: number;
+  requestId: string;
+  recipient: `0x${string}`;
+  token: `0x${string}`;
+  amount?: string;
+  expiresAt: number;
+}
+
+export function validatePaymentRequest(
+  value: unknown,
+): { valid: true; request: PaymentRequest } | { valid: false; error: string } {
+  if (!value || typeof value !== "object") {
+    return { valid: false, error: "Invalid payment request." };
+  }
+
+  const data = value as Record<string, unknown>;
+
+  if (data.schema !== PAYMENT_REQUEST_SCHEMA) {
+    return { valid: false, error: "Unsupported payment-request format." };
+  }
+
+  if (data.chainId !== BNB_TESTNET_CHAIN_ID) {
+    return { valid: false, error: "This request is not for BNB Smart Chain Testnet." };
+  }
+
+  if (typeof data.requestId !== "string" || data.requestId.length < 10 || data.requestId.length > 100) {
+    return { valid: false, error: "Invalid request ID." };
+  }
+
+  if (typeof data.recipient !== "string" || !isAddress(data.recipient)) {
+    return { valid: false, error: "Invalid recipient address." };
+  }
+
+  if (
+    typeof data.token !== "string" ||
+    !isAddress(data.token) ||
+    data.token.toLowerCase() !== CONFIDENTIAL_USDC.toLowerCase()
+  ) {
+    return { valid: false, error: "Unsupported payment token." };
+  }
+
+  if (
+    data.amount !== undefined &&
+    (
+      typeof data.amount !== "string" ||
+      !/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/.test(data.amount) ||
+      Number(data.amount) <= 0
+    )
+  ) {
+    return { valid: false, error: "Invalid payment amount." };
+  }
+
+  if (
+    typeof data.expiresAt !== "number" ||
+    !Number.isSafeInteger(data.expiresAt) ||
+    data.expiresAt <= Math.floor(Date.now() / 1000)
+  ) {
+    return { valid: false, error: "This payment request has expired or has an invalid expiry." };
+  }
+
+  return {
+    valid: true,
+    request: {
+      schema: PAYMENT_REQUEST_SCHEMA,
+      chainId: BNB_TESTNET_CHAIN_ID,
+      requestId: data.requestId,
+      recipient: data.recipient as `0x${string}`,
+      token: CONFIDENTIAL_USDC,
+      amount: data.amount as string | undefined,
+      expiresAt: data.expiresAt,
+    },
+  };
+}
+
+export function encodePaymentRequest(request: PaymentRequest): string {
+  return btoa(JSON.stringify(request))
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+export function decodePaymentRequest(encoded: string): unknown {
+  const base64 = encoded.replace(/-/g, "+").replace(/_/g, "/");
+  return JSON.parse(atob(base64));
+}

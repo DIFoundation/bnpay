@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Activity,
+  Download,
   ArrowLeftRight,
   LayoutDashboard,
   Settings,
@@ -15,6 +16,7 @@ import {
 const navigation = [
   { label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
   { label: "Wallet", href: "/wallet", icon: Wallet },
+  { label: "Receive", href: "/receive", icon: Download },
   { label: "Payments", href: "/payments", icon: ArrowLeftRight },
   { label: "Activity", href: "/activity", icon: Activity },
   { label: "Settings", href: "/settings", icon: Settings },
@@ -111,7 +113,7 @@ export function AppSidebar({
               Your financial privacy should be your choice.
             </p>
             <span className="mt-3 inline-flex rounded-full bg-white px-2.5 py-1 text-[10px] font-semibold text-amber-800">
-              Privacy features coming soon
+              Zama confidential transfers active
             </span>
           </div>
 

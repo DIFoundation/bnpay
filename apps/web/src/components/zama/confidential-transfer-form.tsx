@@ -2,8 +2,13 @@
 
 import { useState, type FormEvent } from "react";
 import { useConfidentialTransfer } from "@zama-fhe/react-sdk";
-import { formatUnits, isAddress, parseUnits } from "viem";
+import { isAddress, parseUnits } from "viem";
 import { useAccount, useChainId } from "wagmi";
+
+interface ConfidentialTransferFormProps {
+  initialRecipient?: string;
+  initialAmount?: string;
+}
 
 const CONFIDENTIAL_USDC =
   "0xbD875FBC6048461f703691793049Da082CeF9e78" as const;
@@ -11,12 +16,15 @@ const CONFIDENTIAL_USDC =
 const TOKEN_DECIMALS = 6;
 const BNB_TESTNET_CHAIN_ID = 97;
 
-export function ConfidentialTransferForm() {
+export function ConfidentialTransferForm({
+  initialRecipient = "",
+  initialAmount = "",
+}: ConfidentialTransferFormProps) {
   const { address, isConnected } = useAccount();
   const chainId = useChainId();
 
-  const [recipient, setRecipient] = useState("");
-  const [amount, setAmount] = useState("");
+  const [recipient, setRecipient] = useState(initialRecipient);
+  const [amount, setAmount] = useState(initialAmount);
   const [txHash, setTxHash] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -90,7 +98,7 @@ export function ConfidentialTransferForm() {
         </p>
 
         <h2 className="mt-1 text-lg font-semibold text-neutral-950">
-          Send confidential payment
+          Review and send confidential payment
         </h2>
 
         <p className="mt-1 text-sm leading-6 text-neutral-500">
