@@ -1,5 +1,7 @@
 import { WalletConnection } from "@/components/wallet/wallet-connection";
 import { NativeBalance } from "@/components/wallet/native-balance";
+import { ConfidentialBalance } from "@/components/zama/confidential-balance";
+import { ShieldForm } from "@/components/zama/shield-form";
 
 export default function WalletPage() {
   return (
@@ -22,6 +24,10 @@ export default function WalletPage() {
       <WalletConnection />
 
       <NativeBalance />
+
+      <ConfidentialBalance />
+
+      <ShieldForm />
 
       <p className="text-center text-xs text-zinc-400">
         BNPay testnet development preview. Testnet assets have no guaranteed

@@ -12,6 +12,8 @@
   "dependencies": {
     "@anomaorg/anoma-app-sdk": "^2.0.1",
     "@tanstack/react-query": "^5.108.9",
+    "@zama-fhe/react-sdk": "3.9.2",
+    "@zama-fhe/sdk": "3.9.2",
     "clsx": "^2.1.1",
     "lucide-react": "^1.94.0",
     "next": "16.5.3",
@@ -31,6 +33,5 @@
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
-  },
-  "packageManager": "pnpm@10.30.3"
+  }
 }
