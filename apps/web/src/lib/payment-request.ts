@@ -1,4 +1,4 @@
-import { isAddress } from "viem";
+import { isAddress, verifyMessage } from "viem";
 
 export const PAYMENT_REQUEST_SCHEMA = "onchain-finance:payment:v1";
 export const BNB_TESTNET_CHAIN_ID = 97;
@@ -8,7 +8,7 @@ export const CONFIDENTIAL_USDC =
 
 export const PAYMENT_TOKEN_DECIMALS = 6;
 
-export interface PaymentRequest {
+export interface UnsignedPaymentRequest {
   schema: typeof PAYMENT_REQUEST_SCHEMA;
   chainId: number;
   requestId: string;
@@ -18,9 +18,34 @@ export interface PaymentRequest {
   expiresAt: number;
 }
 
+export interface PaymentRequest extends UnsignedPaymentRequest {
+  signature: `0x${string}`;
+}
+
+export function getPaymentRequestMessage(
+  request: UnsignedPaymentRequest,
+): string {
+  return [
+    "BNPay Payment Request",
+    "",
+    "Sign this message to authenticate a payment request.",
+    "This signature does not authorize or execute a payment.",
+    "",
+    `Schema: ${request.schema}`,
+    `Chain ID: ${request.chainId}`,
+    `Request ID: ${request.requestId}`,
+    `Recipient: ${request.recipient}`,
+    `Token: ${request.token}`,
+    `Amount: ${request.amount ?? "ANY"}`,
+    `Expires At: ${request.expiresAt}`,
+  ].join("\n");
+}
+
 export function validatePaymentRequest(
   value: unknown,
-): { valid: true; request: PaymentRequest } | { valid: false; error: string } {
+):
+  | { valid: true; request: PaymentRequest }
+  | { valid: false; error: string } {
   if (!value || typeof value !== "object") {
     return { valid: false, error: "Invalid payment request." };
   }
@@ -32,14 +57,24 @@ export function validatePaymentRequest(
   }
 
   if (data.chainId !== BNB_TESTNET_CHAIN_ID) {
-    return { valid: false, error: "This request is not for BNB Smart Chain Testnet." };
+    return {
+      valid: false,
+      error: "This request is not for BNB Smart Chain Testnet.",
+    };
   }
 
-  if (typeof data.requestId !== "string" || data.requestId.length < 10 || data.requestId.length > 100) {
+  if (
+    typeof data.requestId !== "string" ||
+    data.requestId.length < 10 ||
+    data.requestId.length > 100
+  ) {
     return { valid: false, error: "Invalid request ID." };
   }
 
-  if (typeof data.recipient !== "string" || !isAddress(data.recipient)) {
+  if (
+    typeof data.recipient !== "string" ||
+    !isAddress(data.recipient)
+  ) {
     return { valid: false, error: "Invalid recipient address." };
   }
 
@@ -56,6 +91,7 @@ export function validatePaymentRequest(
     (
       typeof data.amount !== "string" ||
       !/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/.test(data.amount) ||
+      !Number.isFinite(Number(data.amount)) ||
       Number(data.amount) <= 0
     )
   ) {
@@ -67,7 +103,20 @@ export function validatePaymentRequest(
     !Number.isSafeInteger(data.expiresAt) ||
     data.expiresAt <= Math.floor(Date.now() / 1000)
   ) {
-    return { valid: false, error: "This payment request has expired or has an invalid expiry." };
+    return {
+      valid: false,
+      error: "This payment request has expired or has an invalid expiry.",
+    };
+  }
+
+  if (
+    typeof data.signature !== "string" ||
+    !/^0x[0-9a-fA-F]{130}$/.test(data.signature)
+  ) {
+    return {
+      valid: false,
+      error: "This payment request is unsigned or has an invalid signature.",
+    };
   }
 
   return {
@@ -78,10 +127,25 @@ export function validatePaymentRequest(
       requestId: data.requestId,
       recipient: data.recipient as `0x${string}`,
       token: CONFIDENTIAL_USDC,
-      amount: data.amount as string | undefined,
+      ...(data.amount !== undefined
+        ? { amount: data.amount as string }
+        : {}),
       expiresAt: data.expiresAt,
+      signature: data.signature as `0x${string}`,
     },
   };
+}
+
+export async function verifyPaymentRequest(
+  request: PaymentRequest,
+): Promise<boolean> {
+  const { signature, ...unsignedRequest } = request;
+
+  return verifyMessage({
+    address: request.recipient,
+    message: getPaymentRequestMessage(unsignedRequest),
+    signature,
+  });
 }
 
 export function encodePaymentRequest(request: PaymentRequest): string {
@@ -93,5 +157,10 @@ export function encodePaymentRequest(request: PaymentRequest): string {
 
 export function decodePaymentRequest(encoded: string): unknown {
   const base64 = encoded.replace(/-/g, "+").replace(/_/g, "/");
-  return JSON.parse(atob(base64));
+  const padded = base64.padEnd(
+    Math.ceil(base64.length / 4) * 4,
+    "=",
+  );
+
+  return JSON.parse(atob(padded));
 }

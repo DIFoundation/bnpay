@@ -2,14 +2,17 @@
 
 import { useState, type FormEvent } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { useAccount } from "wagmi";
+import { useAccount, useSignMessage } from "wagmi";
 import { Copy, QrCode, Share2 } from "lucide-react";
 import {
   BNB_TESTNET_CHAIN_ID,
   CONFIDENTIAL_USDC,
   encodePaymentRequest,
+  getPaymentRequestMessage,
   PAYMENT_REQUEST_SCHEMA,
+  verifyPaymentRequest,
   type PaymentRequest,
+  type UnsignedPaymentRequest,
 } from "@/lib/payment-request";
 
 const EXPIRY_OPTIONS = [
@@ -20,16 +23,20 @@ const EXPIRY_OPTIONS = [
 
 export function PaymentRequestForm() {
   const { address, isConnected, chainId } = useAccount();
+  const { signMessageAsync, isPending } = useSignMessage();
+
   const [amount, setAmount] = useState("");
   const [expiry, setExpiry] = useState("86400");
   const [requestUrl, setRequestUrl] = useState("");
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
 
-  function generateRequest(event: FormEvent<HTMLFormElement>) {
+  async function generateRequest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
     setError("");
     setRequestUrl("");
+    setCopied(false);
 
     if (!isConnected || !address) {
       setError("Connect your wallet before creating a payment request.");
@@ -45,20 +52,24 @@ export function PaymentRequestForm() {
 
     if (
       cleanAmount &&
-      (!/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/.test(cleanAmount) ||
-        Number(cleanAmount) <= 0)
+      (
+        !/^(?:0|[1-9]\d*)(?:\.\d{1,6})?$/.test(cleanAmount) ||
+        !Number.isFinite(Number(cleanAmount)) ||
+        Number(cleanAmount) <= 0
+      )
     ) {
       setError("Enter a valid amount with no more than 6 decimal places.");
       return;
     }
 
     const expirySeconds = Number(expiry);
+
     if (!EXPIRY_OPTIONS.some((option) => option.seconds === expirySeconds)) {
       setError("Select a valid expiry period.");
       return;
     }
 
-    const request: PaymentRequest = {
+    const unsignedRequest: UnsignedPaymentRequest = {
       schema: PAYMENT_REQUEST_SCHEMA,
       chainId: BNB_TESTNET_CHAIN_ID,
       requestId: crypto.randomUUID(),
@@ -68,9 +79,42 @@ export function PaymentRequestForm() {
       expiresAt: Math.floor(Date.now() / 1000) + expirySeconds,
     };
 
-    const encoded = encodePaymentRequest(request);
-    const url = `${window.location.origin}/pay?request=${encoded}`;
-    setRequestUrl(url);
+    try {
+      const message = getPaymentRequestMessage(unsignedRequest);
+
+      const signature = await signMessageAsync({
+        account: address,
+        message,
+      });
+
+      const signedRequest: PaymentRequest = {
+        ...unsignedRequest,
+        signature,
+      };
+
+      // Confirm that the connected recipient wallet actually signed it.
+      const isValid = await verifyPaymentRequest(signedRequest);
+
+      if (!isValid) {
+        setError(
+          "The wallet signature could not be verified. Please try again.",
+        );
+        return;
+      }
+
+      const encoded = encodePaymentRequest(signedRequest);
+      const url = `${window.location.origin}/pay?request=${encoded}`;
+
+      setRequestUrl(url);
+    } catch (err) {
+      if (err instanceof Error && err.name === "UserRejectedRequestError") {
+        setError("You cancelled the wallet signature.");
+      } else {
+        setError(
+          "Could not sign the payment request. Please try again.",
+        );
+      }
+    }
   }
 
   async function copyRequest() {
@@ -107,13 +151,14 @@ export function PaymentRequestForm() {
         <div className="rounded-xl bg-amber-50 p-2.5 text-amber-700">
           <QrCode size={20} />
         </div>
+
         <div>
           <h2 className="font-semibold text-zinc-950">
             Create a payment request
           </h2>
           <p className="mt-1 text-sm leading-6 text-zinc-500">
-            Request cUSDCMock from another wallet with a shareable BNPay link
-            and QR code.
+            Request cUSDCMock from another wallet with an authenticated
+            BNPay link and QR code.
           </p>
         </div>
       </div>
@@ -126,6 +171,7 @@ export function PaymentRequestForm() {
           >
             Requested amount (optional)
           </label>
+
           <div className="flex items-center rounded-xl border border-zinc-200 focus-within:border-zinc-500">
             <input
               id="request-amount"
@@ -138,10 +184,12 @@ export function PaymentRequestForm() {
               onChange={(event) => setAmount(event.target.value)}
               className="min-w-0 flex-1 rounded-xl bg-transparent px-4 py-3 text-sm outline-none"
             />
+
             <span className="px-4 text-sm font-medium text-zinc-500">
               cUSDC
             </span>
           </div>
+
           <p className="mt-1.5 text-xs text-zinc-400">
             Leave blank if the payer should choose the amount.
           </p>
@@ -154,6 +202,7 @@ export function PaymentRequestForm() {
           >
             Request expires in
           </label>
+
           <select
             id="request-expiry"
             value={expiry}
@@ -170,11 +219,20 @@ export function PaymentRequestForm() {
 
         <button
           type="submit"
-          disabled={!isConnected || chainId !== BNB_TESTNET_CHAIN_ID}
+          disabled={
+            !isConnected ||
+            chainId !== BNB_TESTNET_CHAIN_ID ||
+            isPending
+          }
           className="w-full rounded-xl bg-zinc-950 px-4 py-3 text-sm font-semibold text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          Generate payment request
+          {isPending ? "Waiting for wallet signature..." : "Sign and create request"}
         </button>
+
+        <p className="text-xs leading-5 text-zinc-400">
+          Your wallet will ask you to sign a message. This does not send
+          a transaction or authorize a payment.
+        </p>
       </form>
 
       {!isConnected && (
@@ -203,11 +261,13 @@ export function PaymentRequestForm() {
               size={220}
               level="M"
               marginSize={2}
-              title="BNPay confidential payment request"
+              title="BNPay signed confidential payment request"
             />
+
             <p className="mt-4 font-semibold text-zinc-950">
-              Your payment request is ready
+              Your signed payment request is ready
             </p>
+
             <p className="mt-1 text-sm text-zinc-500">
               The payer can scan this QR code or open the link below.
             </p>
@@ -217,6 +277,7 @@ export function PaymentRequestForm() {
             <p className="break-all text-xs leading-5 text-zinc-600">
               {requestUrl}
             </p>
+
             <div className="mt-3 flex flex-wrap gap-2">
               <button
                 type="button"
@@ -226,6 +287,7 @@ export function PaymentRequestForm() {
                 <Copy size={15} />
                 {copied ? "Copied" : "Copy link"}
               </button>
+
               <button
                 type="button"
                 onClick={shareRequest}
@@ -236,9 +298,11 @@ export function PaymentRequestForm() {
               </button>
             </div>
           </div>
+
           <p className="mt-3 text-xs leading-5 text-zinc-400">
-            This request is a shareable instruction, not a blockchain payment
-            or a reservation of funds. Anyone with the link can view it.
+            This request has been signed by the recipient wallet. It is
+            not a blockchain payment or a reservation of funds. Anyone
+            with the link can view it.
           </p>
         </div>
       )}
