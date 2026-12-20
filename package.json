@@ -1,0 +1,20 @@
+{
+  "name": "bnpay",
+  "version": "0.1.0",
+  "private": true,
+  "packageManager": "pnpm@10.0.0",
+  "scripts": {
+    "dev": "pnpm --filter @bnpay/web dev",
+    "build": "pnpm --filter @bnpay/web build",
+    "lint": "pnpm --filter @bnpay/web lint",
+    "typecheck": "pnpm --filter @bnpay/web typecheck",
+    "check": "pnpm lint && pnpm typecheck && pnpm build",
+    "contracts:build": "forge build --root contracts/zama",
+    "contracts:test": "forge test --root contracts/zama -vvv",
+    "contracts:fmt": "forge fmt --root contracts/zama"
+  },
+  "devDependencies": {
+    "turbo": "^2.5.0",
+    "typescript": "^5.8.0"
+  }
+}
