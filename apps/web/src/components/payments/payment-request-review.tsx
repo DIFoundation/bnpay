@@ -1,11 +1,13 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ShieldCheck } from "lucide-react";
 import { ConfidentialTransferForm } from "@/components/zama/confidential-transfer-form";
 import {
   decodePaymentRequest,
   validatePaymentRequest,
+  verifyPaymentRequest,
+  type PaymentRequest,
 } from "@/lib/payment-request";
 
 export function PaymentRequestReview({
@@ -13,6 +15,11 @@ export function PaymentRequestReview({
 }: {
   encodedRequest: string;
 }) {
+  const [verification, setVerification] = useState<{
+    request: PaymentRequest;
+    status: "verified" | "invalid";
+  } | null>(null);
+
   const result = useMemo(() => {
     try {
       return validatePaymentRequest(decodePaymentRequest(encodedRequest));
@@ -20,6 +27,39 @@ export function PaymentRequestReview({
       return { valid: false as const, error: "The payment request could not be read." };
     }
   }, [encodedRequest]);
+
+  const request = result.valid ? result.request : null;
+
+  useEffect(() => {
+    if (!request) return;
+
+    let cancelled = false;
+
+    verifyPaymentRequest(request)
+      .then((verified) => {
+        if (!cancelled) {
+          setVerification({
+            request,
+            status: verified ? "verified" : "invalid",
+          });
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setVerification({ request, status: "invalid" });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [request]);
+
+  const signatureStatus = !request
+    ? "idle"
+    : verification?.request === request
+      ? verification.status
+      : "verifying";
 
   if (!result.valid) {
     return (
@@ -38,7 +78,9 @@ export function PaymentRequestReview({
     );
   }
 
-  const request = result.request;
+  if (!request) {
+    return null;
+  }
 
   return (
     <div className="space-y-6">
@@ -105,15 +147,44 @@ export function PaymentRequestReview({
         </p>
       </div>
 
-      <ConfidentialTransferForm
-        initialRecipient={request.recipient}
-        initialAmount={request.amount ?? ""}
-      />
+      {signatureStatus === "verifying" && (
+        <div className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 text-sm text-zinc-600">
+          Verifying the requester&apos;s signature...
+        </div>
+      )}
 
-      <p className="text-center text-xs leading-5 text-zinc-400">
-        A request link is not an onchain one-time invoice. It does not reserve
-        funds or prevent someone from paying it more than once.
-      </p>
+      {signatureStatus === "invalid" && (
+        <section className="rounded-2xl border border-red-200 bg-red-50 p-5">
+          <div className="flex items-center gap-2 font-semibold text-red-800">
+            <AlertTriangle size={19} />
+            Signature verification failed
+          </div>
+          <p className="mt-2 text-sm leading-6 text-red-700">
+            This payment request was not signed by the listed recipient, or
+            its contents were modified after signing. Do not send funds.
+          </p>
+          <p className="mt-3 text-xs text-red-600">
+            Ask the sender to generate a new payment request.
+          </p>
+        </section>
+      )}
+
+      {signatureStatus === "verified" && (
+        <>
+          <ConfidentialTransferForm
+            initialRecipient={request.recipient}
+            initialAmount={request.amount ?? ""}
+            amountLocked={Boolean(request.amount)}
+            recipientLocked
+          />
+
+          <p className="text-center text-xs leading-5 text-zinc-400">
+            Signature verified for {request.recipient}. A request link is not
+            an onchain one-time invoice. It does not reserve funds or prevent
+            someone from paying it more than once.
+          </p>
+        </>
+      )}
     </div>
   );
 }

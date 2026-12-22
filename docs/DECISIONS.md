@@ -70,11 +70,31 @@ onchain; notifications, indexing and preferences may be offchain.\
 **Reason:** Avoid unnecessary gas and preserve usability without
 weakening settlement guarantees.
 
+## ADR-009 --- Anoma service access (2026-12-21)
+
+**Status:** Blocked pending credentials\
+**Finding:** Official docs (`docs.anoma.net`) reference backend, indexer
+and Envio endpoints and state access requires contacting Heliax. The
+`anoma.money` service hostnames in the docs do not resolve publicly; the
+SDK repository's own example uses `pay.prod.heliax.app` (backend) and
+`galileo.prod.heliax.app` (indexer), which respond but require credentials.
+Additionally, the published `@anomaorg/anoma-app-sdk` 2.0.1 does **not**
+export the `TransferBackendClient` / `IndexerClient` / `EnvioClient` HTTP
+clients described in the docs — they are not in the public repo's `src/`
+either, so shielded transfers cannot be implemented against the public SDK
+alone.\
+**Decision:** Keep the Anoma Pay Address identity flow (works locally,
+no services needed) and descope Anoma shielded deposit/transfer/withdraw
+from the V0.5 MVP unless Heliax credentials are obtained before
+Milestone B (Dec 29).\
+**Fallback:** Zama confidential payments carry the "private payments"
+story; Anoma remains a documented integration spike.
+
 ## Open decisions
 
 -   Embedded wallet provider and recovery.
--   Exact token(s) and addresses.
--   Anoma SDK version, endpoints and service dependencies.
+-   Exact token(s) and addresses (public USDCMock `0xF468...24DC` and cUSDCMock `0xbD87...9e78` verified live on BSC testnet 2026-12-21).
+-   ~~Anoma SDK version, endpoints and service dependencies~~ — resolved: SDK 2.0.1; endpoints need Heliax credentials (ADR-009).
 -   Zama version, confidential token and contract addresses.
 -   Onchain vs signed offchain payment requests for MVP.
 -   FHE authorization-to-settlement binding.

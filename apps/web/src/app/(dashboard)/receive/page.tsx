@@ -2,6 +2,7 @@ import { ReceiveDetails } from "@/components/receive/receive-details";
 import { ConfidentialBalance } from "@/components/zama/confidential-balance";
 import { PaymentRequestForm } from "@/components/receive/payment-request-form";
 import { AnomaIdentity } from "@/components/anoma/anoma-identity";
+import { ShieldedReceiveCard } from "@/components/anoma/shielded-receive-card";
 
 export default function ReceivePage() {
   return (
@@ -20,6 +21,8 @@ export default function ReceivePage() {
       <ReceiveDetails />
 
       <AnomaIdentity />
+
+      <ShieldedReceiveCard />
 
       <PaymentRequestForm />
 

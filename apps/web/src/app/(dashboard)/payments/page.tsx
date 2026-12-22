@@ -1,4 +1,6 @@
+import { PublicTransferForm } from "@/components/payments/public-transfer-form";
 import { ConfidentialTransferForm } from "@/components/zama/confidential-transfer-form";
+import { SpendingGuard } from "@/components/zama/spending-guard";
 
 export default function PaymentsPage() {
   return (
@@ -18,7 +20,40 @@ export default function PaymentsPage() {
         </p>
       </section>
 
+      <PublicTransferForm />
+
       <ConfidentialTransferForm />
+
+      <SpendingGuard />
+
+      <section className="rounded-2xl border border-neutral-200 bg-white p-5">
+        <h2 className="text-sm font-semibold text-neutral-950">
+          How privacy works in BNPay
+        </h2>
+        <div className="mt-3 space-y-3 text-sm leading-6 text-neutral-600">
+          <p>
+            <span className="font-medium text-neutral-900">Public</span> —
+            standard ERC-20 transfers. Everything is visible onchain.
+          </p>
+          <p>
+            <span className="font-medium text-neutral-900">Confidential</span>{" "}
+            — Zama FHEVM encrypts the amount inside the contract. The
+            transaction, addresses and timing remain visible; the value does
+            not.
+          </p>
+          <p>
+            <span className="font-medium text-neutral-900">Shielded</span> —
+            Anoma private transfers hide amounts and recipients entirely.
+            Currently in development pending service access; your Anoma Pay
+            Address is already available under Receive.
+          </p>
+          <p className="text-xs text-neutral-400">
+            BNPay never silently switches a payment to a more public mode.
+            Confidential payments still reveal wallet addresses and
+            transaction activity on the public blockchain.
+          </p>
+        </div>
+      </section>
 
       <section className="rounded-2xl border border-neutral-200 bg-white p-5">
         <div className="flex items-start gap-3">

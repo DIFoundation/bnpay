@@ -1,6 +1,7 @@
 "use client";
 
 import { Bell, Menu, Search } from "lucide-react";
+import { WalletMenu } from "@/components/wallet/wallet-menu";
 
 interface AppHeaderProps {
   onMenuClick: () => void;
@@ -46,9 +47,7 @@ export function AppHeader({ onMenuClick }: AppHeaderProps) {
           <span className="absolute right-2 top-2 h-1.5 w-1.5 rounded-full bg-amber-500" />
         </button>
 
-        <div className="flex h-9 w-9 items-center justify-center rounded-full bg-zinc-900 text-xs font-semibold text-white">
-          IA
-        </div>
+        <WalletMenu />
       </div>
     </header>
   );

@@ -3,13 +3,11 @@
 
 import { useState } from "react";
 import {
-  createUserKeyringFromIkm,
-  getPayAddressFromKeyring,
-  initSdk,
-  isValidPayAddress,
-  type UserKeyring,
-} from "@anomaorg/anoma-app-sdk";
-import { hexToBytes, type Address } from "viem";
+  deriveAnomaIdentity,
+  initializeAnomaSdk,
+  type AnomaIdentity,
+} from "@bnpay/anoma";
+import type { Address } from "viem";
 import {
   useAccount,
   useChainId,
@@ -18,21 +16,6 @@ import {
 import { QRCodeSVG } from "qrcode.react";
 
 const BNB_TESTNET_CHAIN_ID = 97;
-const ANOMA_KEYRING_SALT = "anoma-pay:keyring-seed";
-
-let sdkInitialization: ReturnType<typeof initSdk> | null = null;
-
-function initializeAnomaSdk() {
-  sdkInitialization ??= initSdk();
-  return sdkInitialization;
-}
-
-interface AnomaIdentity {
-  keyring: UserKeyring;
-  payAddress: string;
-  walletAddress: string;
-  chainId: number;
-}
 
 export function AnomaIdentity() {
   const { address, isConnected } = useAccount();
@@ -58,7 +41,11 @@ function AnomaIdentityContent({
   chainId: number;
 }) {
   const { signMessageAsync } = useSignMessage();
-  const [identity, setIdentity] = useState<AnomaIdentity | null>(null);
+  const [identity, setIdentity] = useState<{
+    anoma: AnomaIdentity;
+    walletAddress: string;
+    chainId: number;
+  } | null>(null);
   const [isCreating, setIsCreating] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
@@ -87,22 +74,10 @@ function AnomaIdentityContent({
 
       const signature = await signMessageAsync({ message });
 
-      const ikm = new Uint8Array(hexToBytes(signature));
-
-      const keyring = createUserKeyringFromIkm(
-        ikm,
-        ANOMA_KEYRING_SALT,
-      );
-
-      const payAddress = getPayAddressFromKeyring(keyring);
-
-      if (!isValidPayAddress(payAddress)) {
-        throw new Error("The SDK returned an invalid Anoma Pay Address.");
-      }
+      const anoma = deriveAnomaIdentity(signature);
 
       setIdentity({
-        keyring,
-        payAddress,
+        anoma,
         walletAddress: address,
         chainId,
       });
@@ -121,7 +96,7 @@ function AnomaIdentityContent({
     if (!identity) return;
 
     try {
-      await navigator.clipboard.writeText(identity.payAddress);
+      await navigator.clipboard.writeText(identity.anoma.payAddress);
       setCopied(true);
       window.setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -173,7 +148,7 @@ function AnomaIdentityContent({
 
           <div className="flex justify-center rounded-xl border border-neutral-100 bg-white p-5">
             <QRCodeSVG
-              value={identity.payAddress}
+              value={identity.anoma.payAddress}
               size={180}
               level="M"
               includeMargin
@@ -186,7 +161,7 @@ function AnomaIdentityContent({
             </label>
 
             <div className="break-all rounded-xl bg-neutral-50 p-3 font-mono text-xs leading-6 text-neutral-800">
-              {identity.payAddress}
+              {identity.anoma.payAddress}
             </div>
           </div>
 

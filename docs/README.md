@@ -1,7 +1,7 @@
 # Onchain Finance --- Project Documentation
 
 **Working title:** Onchain Finance\
-**Status:** Product definition / pre-development\
+**Status:** Active development — V0.1 technical proof / pre-MVP\
 **Baseline date:** 19 December 2026\
 **Target hackathon submission:** 15 January 2027, 23:59 UTC\
 **Network:** BNB Smart Chain testnet for the hackathon
@@ -28,6 +28,9 @@ project decisions.
 
   `ROADMAP.md`                        Version plan, milestones,
                                       dependencies and release gates
+
+  `IMPLEMENTATION_PLAN.md`            Sequential step-by-step build plan
+                                      for the V0.5 MVP
 
   `TASK_TRACKER.md`                   Task-level status tracker and
                                       definition of done

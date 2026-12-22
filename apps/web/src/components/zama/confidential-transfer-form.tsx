@@ -3,11 +3,15 @@
 import { useState, type FormEvent } from "react";
 import { useConfidentialTransfer } from "@zama-fhe/react-sdk";
 import { isAddress, parseUnits } from "viem";
-import { useAccount, useChainId } from "wagmi";
+import { useAccount, useChainId, useWriteContract } from "wagmi";
+import { recordPayment } from "@/lib/transaction-history";
+import { recordActivity } from "@/lib/record-activity";
 
 interface ConfidentialTransferFormProps {
   initialRecipient?: string;
   initialAmount?: string;
+  amountLocked?: boolean;
+  recipientLocked?: boolean;
 }
 
 const CONFIDENTIAL_USDC =
@@ -19,6 +23,8 @@ const BNB_TESTNET_CHAIN_ID = 97;
 export function ConfidentialTransferForm({
   initialRecipient = "",
   initialAmount = "",
+  amountLocked = false,
+  recipientLocked = false,
 }: ConfidentialTransferFormProps) {
   const { address, isConnected } = useAccount();
   const chainId = useChainId();
@@ -27,6 +33,8 @@ export function ConfidentialTransferForm({
   const [amount, setAmount] = useState(initialAmount);
   const [txHash, setTxHash] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const { writeContractAsync } = useWriteContract();
 
   const {
     mutateAsync: transfer,
@@ -78,6 +86,22 @@ export function ConfidentialTransferForm({
         amount: rawAmount,
       });
 
+      recordPayment(address, {
+        type: "confidential",
+        tokenLabel: "cUSDCMock",
+        counterparty: normalizedRecipient as `0x${string}`,
+        amount: amount.trim(),
+        txHash: result.txHash,
+      });
+
+      void recordActivity(writeContractAsync, {
+        kind: "CONFIDENTIAL_TRANSFER",
+        refId: result.txHash as `0x${string}`,
+        counterparty: normalizedRecipient as `0x${string}`,
+        confidential: true,
+        pair: true,
+      });
+
       setTxHash(result.txHash);
       setRecipient("");
       setAmount("");
@@ -122,7 +146,7 @@ export function ConfidentialTransferForm({
             placeholder="0x..."
             value={recipient}
             onChange={(event) => setRecipient(event.target.value)}
-            disabled={isPending}
+            disabled={isPending || recipientLocked}
             autoComplete="off"
             spellCheck={false}
             className="w-full rounded-xl border border-neutral-200 bg-transparent px-4 py-3 text-sm outline-none focus:border-neutral-500 disabled:opacity-50"
@@ -148,7 +172,7 @@ export function ConfidentialTransferForm({
               placeholder="0.00"
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
-              disabled={isPending}
+              disabled={isPending || amountLocked}
               className="min-w-0 flex-1 rounded-xl bg-transparent px-4 py-3 text-sm outline-none disabled:opacity-50"
               required
             />
@@ -159,7 +183,9 @@ export function ConfidentialTransferForm({
           </div>
 
           <p className="mt-2 text-xs text-neutral-400">
-            Maximum precision: 6 decimal places.
+            {amountLocked
+              ? "Amount fixed by the payment request."
+              : "Maximum precision: 6 decimal places."}
           </p>
         </div>
 

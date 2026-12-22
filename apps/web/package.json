@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@anomaorg/anoma-app-sdk": "^2.0.1",
+    "@bnpay/anoma": "workspace:*",
     "@tanstack/react-query": "^5.108.9",
     "@zama-fhe/react-sdk": "3.9.2",
     "@zama-fhe/sdk": "3.9.2",

@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { PaymentRequestReview } from "@/components/payments/payment-request-review";
+import { QrScanner } from "@/components/payments/qr-scanner";
 
 interface PayPageProps {
   searchParams: Promise<{
@@ -10,7 +11,11 @@ interface PayPageProps {
 async function PaymentRequestContent({ searchParams }: PayPageProps) {
   const params = await searchParams;
 
-  return <PaymentRequestReview encodedRequest={params.request ?? ""} />;
+  if (!params.request) {
+    return <QrScanner />;
+  }
+
+  return <PaymentRequestReview encodedRequest={params.request} />;
 }
 
 export default function PayPage({ searchParams }: PayPageProps) {
