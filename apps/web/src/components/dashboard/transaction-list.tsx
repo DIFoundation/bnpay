@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { ArrowUpRight, ShieldCheck } from "lucide-react";
 import { useActivity } from "@/lib/use-activity";
+import { ReceiptDialog } from "@/components/activity/receipt-dialog";
 
 export function TransactionList() {
   const { entries, isConnected } = useActivity();
@@ -113,19 +114,16 @@ export function TransactionList() {
                     </p>
                   </div>
                 </div>
-                <div className="shrink-0 text-right">
-                  <p className="text-sm font-semibold text-zinc-900">
+                <div className="shrink-0">
+                  <p className="text-sm font-semibold text-zinc-900 text-right">
                     {amount ?? "—"}
                   </p>
                   {txHash && (
-                    <a
-                      href={`https://testnet.bscscan.com/tx/${txHash}`}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mt-1 inline-block font-mono text-[10px] text-zinc-400 underline"
-                    >
-                      {txHash.slice(0, 8)}...{txHash.slice(-4)}
-                    </a>
+                  <ReceiptDialog txHash={txHash}>
+                      <span className="mt-1 inline-block font-mono text-[10px] text-zinc-400 underline text-right">
+                        {txHash.slice(0, 8)}...{txHash.slice(-4)}
+                      </span>
+                  </ReceiptDialog>
                   )}
                 </div>
               </div>

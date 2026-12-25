@@ -2,11 +2,19 @@
 
 import { useState, type FormEvent } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { useAccount, useSignMessage } from "wagmi";
+import { useAccount, useSignMessage, useWriteContract } from "wagmi";
+import { parseUnits, stringToHex } from "viem";
 import { Copy, QrCode, Share2 } from "lucide-react";
+import {
+  ACTIVITY_REGISTRY_ABI,
+  ACTIVITY_REGISTRY_ADDRESS,
+  REQUEST_STATUS,
+  requestIdKey,
+} from "@/lib/activity-registry";
 import {
   BNB_TESTNET_CHAIN_ID,
   CONFIDENTIAL_USDC,
+  PUBLIC_USDC,
   encodePaymentRequest,
   getPaymentRequestMessage,
   PAYMENT_REQUEST_SCHEMA,
@@ -24,10 +32,15 @@ const EXPIRY_OPTIONS = [
 export function PaymentRequestForm() {
   const { address, isConnected, chainId } = useAccount();
   const { signMessageAsync, isPending } = useSignMessage();
+  const { writeContractAsync } = useWriteContract();
 
   const [amount, setAmount] = useState("");
   const [expiry, setExpiry] = useState("86400");
+  const [tokenKind, setTokenKind] = useState<"confidential" | "public">(
+    "confidential",
+  );
   const [requestUrl, setRequestUrl] = useState("");
+  const [activeRequestId, setActiveRequestId] = useState("");
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
 
@@ -74,7 +87,8 @@ export function PaymentRequestForm() {
       chainId: BNB_TESTNET_CHAIN_ID,
       requestId: crypto.randomUUID(),
       recipient: address,
-      token: CONFIDENTIAL_USDC,
+      token:
+        tokenKind === "public" ? PUBLIC_USDC : CONFIDENTIAL_USDC,
       ...(cleanAmount ? { amount: cleanAmount } : {}),
       expiresAt: Math.floor(Date.now() / 1000) + expirySeconds,
     };
@@ -106,6 +120,22 @@ export function PaymentRequestForm() {
       const url = `${window.location.origin}/pay?request=${encoded}`;
 
       setRequestUrl(url);
+      setActiveRequestId(signedRequest.requestId);
+
+
+      // Best-effort: record the request onchain (visible to both sides).
+      void writeContractAsync({
+        address: ACTIVITY_REGISTRY_ADDRESS,
+        abi: ACTIVITY_REGISTRY_ABI,
+        functionName: "createRequest",
+        args: [
+          requestIdKey(signedRequest.requestId),
+          cleanAmount ? parseUnits(cleanAmount, 6) : 0n,
+          tokenKind === "public" ? 0 : 1,
+          BigInt(unsignedRequest.expiresAt),
+          stringToHex(encoded),
+        ],
+      }).catch(() => {});
     } catch (err) {
       if (err instanceof Error && err.name === "UserRejectedRequestError") {
         setError("You cancelled the wallet signature.");
@@ -164,6 +194,46 @@ export function PaymentRequestForm() {
       </div>
 
       <form onSubmit={generateRequest} className="mt-5 space-y-4">
+        <div>
+          <p className="mb-2 text-sm font-medium text-zinc-700">
+            Requesting payment to
+          </p>
+          <p className="rounded-xl bg-zinc-50 px-4 py-3 font-mono text-xs break-all text-zinc-700">
+            {address}
+          </p>
+          <p className="mt-1.5 text-xs text-zinc-400">
+            This is your connected wallet — the payer will send to this
+            address. Recorded onchain so both sides can see the request.
+          </p>
+        </div>
+
+        <div>
+          <label className="mb-2 block text-sm font-medium text-zinc-700">
+            Payment type
+          </label>
+          <div className="grid grid-cols-2 gap-2">
+            {(
+              [
+                ["confidential", "Confidential (cUSDC)"],
+                ["public", "Public (USDC)"],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                type="button"
+                onClick={() => setTokenKind(value)}
+                className={`rounded-xl border px-3 py-2.5 text-sm font-medium transition ${
+                  tokenKind === value
+                    ? "border-zinc-900 bg-zinc-950 text-white"
+                    : "border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-50"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </div>
+
         <div>
           <label
             htmlFor="request-amount"
@@ -297,6 +367,32 @@ export function PaymentRequestForm() {
                 Share
               </button>
             </div>
+
+            {activeRequestId && (
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await writeContractAsync({
+                      address: ACTIVITY_REGISTRY_ADDRESS,
+                      abi: ACTIVITY_REGISTRY_ABI,
+                      functionName: "setRequestStatus",
+                      args: [
+                        requestIdKey(activeRequestId),
+                        REQUEST_STATUS.CANCELLED,
+                      ],
+                    });
+                    setRequestUrl("");
+                    setActiveRequestId("");
+                  } catch {
+                    setError("Could not cancel the request onchain.");
+                  }
+                }}
+                className="mt-2 w-full rounded-xl border border-red-200 bg-red-50 px-3 py-2.5 text-sm font-semibold text-red-700 hover:bg-red-100"
+              >
+                Cancel request
+              </button>
+            )}
           </div>
 
           <p className="mt-3 text-xs leading-5 text-zinc-400">

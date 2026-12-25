@@ -49,3 +49,9 @@ export function deriveAnomaIdentity(signature: `0x${string}`): AnomaIdentity {
 
   return { keyring, payAddress };
 }
+
+export * from "./anoma-api";
+export * from "./transfer";
+export * from "./balances";
+
+export { isValidPayAddress } from "@anomaorg/anoma-app-sdk";

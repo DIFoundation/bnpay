@@ -6,6 +6,14 @@ export const BNB_TESTNET_CHAIN_ID = 97;
 export const CONFIDENTIAL_USDC =
   "0xbD875FBC6048461f703691793049Da082CeF9e78" as const;
 
+export const PUBLIC_USDC =
+  "0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC" as const;
+
+export const SUPPORTED_REQUEST_TOKENS = [
+  CONFIDENTIAL_USDC,
+  PUBLIC_USDC,
+] as const;
+
 export const PAYMENT_TOKEN_DECIMALS = 6;
 
 export interface UnsignedPaymentRequest {
@@ -81,7 +89,9 @@ export function validatePaymentRequest(
   if (
     typeof data.token !== "string" ||
     !isAddress(data.token) ||
-    data.token.toLowerCase() !== CONFIDENTIAL_USDC.toLowerCase()
+    !SUPPORTED_REQUEST_TOKENS.some(
+      (t) => t.toLowerCase() === data.token!.toString().toLowerCase(),
+    )
   ) {
     return { valid: false, error: "Unsupported payment token." };
   }
@@ -126,7 +136,7 @@ export function validatePaymentRequest(
       chainId: BNB_TESTNET_CHAIN_ID,
       requestId: data.requestId,
       recipient: data.recipient as `0x${string}`,
-      token: CONFIDENTIAL_USDC,
+      token: data.token as `0x${string}`,
       ...(data.amount !== undefined
         ? { amount: data.amount as string }
         : {}),

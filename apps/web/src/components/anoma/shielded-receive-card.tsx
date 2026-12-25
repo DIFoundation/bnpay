@@ -24,15 +24,22 @@ export function ShieldedReceiveCard() {
               access required.
             </li>
             <li>
-              • <span className="font-medium text-neutral-700">Pending:</span>{" "}
-              shielded deposits and transfers require AnomaPay backend access
-              (Heliax credentials), currently being requested through the
-              hackathon community.
+              • <span className="font-medium text-neutral-700">Deposits &amp; withdrawals:</span>{" "}
+              handled by the AnomaPay app (anomapay.app) — BNPay does not
+              custody or settle shielded funds. Shielded transfers are live
+              on BSC mainnet under Payments.
             </li>
             <li>
               • <span className="font-medium text-neutral-700">Privacy note:</span>{" "}
               your Pay Address is not linked to your wallet address onchain.
               Keep it private to avoid revealing your shielded activity.
+            </li>
+            <li>
+              • <span className="font-medium text-neutral-700">Restoring:</span>{" "}
+              your Pay Address is derived from a signature by your wallet.
+              To restore it on another device, reconnect the same wallet and
+              sign the same derivation message — no seed phrase or backend
+              account is involved.
             </li>
           </ul>
         </div>

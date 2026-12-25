@@ -2,7 +2,17 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ShieldCheck } from "lucide-react";
+import { usePublicClient, useAccount, useWriteContract } from "wagmi";
 import { ConfidentialTransferForm } from "@/components/zama/confidential-transfer-form";
+import { PublicTransferForm } from "@/components/payments/public-transfer-form";
+import { PUBLIC_USDC } from "@/lib/payment-request";
+import {
+  ACTIVITY_REGISTRY_ABI,
+  ACTIVITY_REGISTRY_ADDRESS,
+  REQUEST_STATUS,
+  REQUEST_STATUS_LABELS,
+  requestIdKey,
+} from "@/lib/activity-registry";
 import {
   decodePaymentRequest,
   validatePaymentRequest,
@@ -61,6 +71,47 @@ export function PaymentRequestReview({
       ? verification.status
       : "verifying";
 
+  const { address: payerAddress } = useAccount();
+  const publicClient = usePublicClient();
+  const { writeContractAsync } = useWriteContract();
+  const [requestStatus, setRequestStatus] = useState<number | null>(null);
+  const [statusError, setStatusError] = useState<string | null>(null);
+
+  // Read onchain request status (informational only).
+  useEffect(() => {
+    if (!request || !publicClient) return;
+    let cancelled = false;
+    publicClient
+      .readContract({
+        address: ACTIVITY_REGISTRY_ADDRESS,
+        abi: ACTIVITY_REGISTRY_ABI,
+        functionName: "requestStatus",
+        args: [requestIdKey(request.requestId)],
+      })
+      .then((s) => {
+        if (!cancelled) setRequestStatus(Number(s));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [request, publicClient]);
+
+  async function markRequestPaid() {
+    if (!request) return;
+    try {
+      await writeContractAsync({
+        address: ACTIVITY_REGISTRY_ADDRESS,
+        abi: ACTIVITY_REGISTRY_ABI,
+        functionName: "setRequestStatus",
+        args: [requestIdKey(request.requestId), REQUEST_STATUS.PAID],
+      });
+      setRequestStatus(REQUEST_STATUS.PAID);
+    } catch (err) {
+      setStatusError(err instanceof Error ? err.message : "Failed to update status.");
+    }
+  }
+
   if (!result.valid) {
     return (
       <section className="rounded-2xl border border-red-200 bg-red-50 p-5">
@@ -104,7 +155,9 @@ export function PaymentRequestReview({
             <div>
               <p className="text-xs font-medium text-zinc-500">Token</p>
               <p className="mt-1 text-sm font-semibold text-zinc-900">
-                cUSDCMock
+                {request.token.toLowerCase() === PUBLIC_USDC.toLowerCase()
+                  ? "USDCMock (public)"
+                  : "cUSDCMock (confidential)"}
               </p>
             </div>
             <div>
@@ -133,6 +186,33 @@ export function PaymentRequestReview({
               {request.requestId}
             </p>
           </div>
+
+          <div className="flex items-center justify-between rounded-xl bg-zinc-50 px-4 py-3">
+            <div>
+              <p className="text-xs font-medium text-zinc-500">Request status</p>
+              <p className="mt-0.5 text-sm font-semibold text-zinc-900">
+                {requestStatus === null
+                  ? "Unknown"
+                  : REQUEST_STATUS_LABELS[requestStatus] ?? "Unknown"}
+                {requestStatus === 0 || requestStatus === null
+                  ? " (untracked)"
+                  : ""}
+              </p>
+            </div>
+            {requestStatus !== REQUEST_STATUS.PAID &&
+              requestStatus !== REQUEST_STATUS.CANCELLED && (
+                <button
+                  type="button"
+                  onClick={markRequestPaid}
+                  className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+                >
+                  Mark as paid
+                </button>
+              )}
+          </div>
+          {statusError && (
+            <p className="text-xs text-red-600">{statusError}</p>
+          )}
         </div>
       </section>
 
@@ -169,14 +249,29 @@ export function PaymentRequestReview({
         </section>
       )}
 
+      {signatureStatus === "verified" && payerAddress && (
+        <VerifiedTracker request={request} />
+      )}
+
       {signatureStatus === "verified" && (
         <>
-          <ConfidentialTransferForm
-            initialRecipient={request.recipient}
-            initialAmount={request.amount ?? ""}
-            amountLocked={Boolean(request.amount)}
-            recipientLocked
-          />
+          {request.token.toLowerCase() === PUBLIC_USDC.toLowerCase() ? (
+            <PublicTransferForm
+              initialRecipient={request.recipient}
+              initialAmount={request.amount ?? ""}
+              amountLocked={Boolean(request.amount)}
+              recipientLocked
+              onSuccess={() => void markRequestPaid()}
+            />
+          ) : (
+            <ConfidentialTransferForm
+              initialRecipient={request.recipient}
+              initialAmount={request.amount ?? ""}
+              amountLocked={Boolean(request.amount)}
+              recipientLocked
+              onSuccess={() => void markRequestPaid()}
+            />
+          )}
 
           <p className="text-center text-xs leading-5 text-zinc-400">
             Signature verified for {request.recipient}. A request link is not
@@ -187,4 +282,20 @@ export function PaymentRequestReview({
       )}
     </div>
   );
+}
+
+/** Attaches the payer onchain when a verified request is opened. */
+function VerifiedTracker({ request }: { request: PaymentRequest }) {
+  const { writeContractAsync } = useWriteContract();
+
+  useEffect(() => {
+    void writeContractAsync({
+      address: ACTIVITY_REGISTRY_ADDRESS,
+      abi: ACTIVITY_REGISTRY_ABI,
+      functionName: "attachPayer",
+      args: [requestIdKey(request.requestId)],
+    }).catch(() => {});
+  }, [request, writeContractAsync]);
+
+  return null;
 }

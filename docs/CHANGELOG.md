@@ -25,7 +25,7 @@ All notable project changes should be recorded here.
 -   `SpendingGuard` UI on `/payments`: set encrypted spending limit and check payment amounts via Zama relayer encryption (`useEncrypt`), view recent verdicts, decrypt allow/deny results (`useDecryptValues`), and consume verdicts.
 -   Anoma logic extracted into `packages/anoma` (`@bnpay/anoma` workspace package): `initializeAnomaSdk` + `deriveAnomaIdentity`; `AnomaIdentity` component now consumes the package.
 -   `ShieldedReceiveCard` on `/receive`: Pay Address sharing explainer with honest pending-credentials status.
--   `ActivityRegistry` contract deployed to BSC testnet (`0x1a5F26cD...A21D5`): per-user onchain activity log (`record`, `recordPair`, `getActivity`, `activityCount`); `recordPair` writes entries for both sender and recipient so receivers see incoming payments; confidential entries store amount=0. App records public/confidential transfers and spending-guard actions best-effort; `/activity` and dashboard now read registry entries via `eth_call` (no `eth_getLogs`).
+-   `ActivityRegistry` contract v4 deployed to BSC testnet (`0xdE2543...930C7b`): per-user onchain activity log (`record`, `recordPair`, `getActivity`, `activityCount`); `recordPair` writes entries for both sender and recipient so receivers see incoming payments; confidential entries store amount=0. App records public/confidential transfers and spending-guard actions best-effort; `/activity` and dashboard now read registry entries via `eth_call` (no `eth_getLogs`).
 
 ### Verified
 
@@ -56,3 +56,8 @@ All notable project changes should be recorded here.
 -   Exact Anoma and Zama SDK versions and deployment configuration.
 -   FHE authorization-to-settlement binding.
 -   Payment request storage model.
+-   Payment-request lifecycle: onchain pending/paid/cancelled status via `ActivityRegistry.setRequestStatus`; auto-marks paid on successful transfer; cancel button on `/receive`; status badge on `/pay`.
+-   Receipt view: `/receipt?hash=` page + `ReceiptDialog` popup from activity rows; resolves device + registry records; BscScan opens in new tab.
+-   Anoma identity restore guidance added to `/receive` copy.
+-   AnomaPay unblocked: Heliax backend/indexer opened (`pay.v2.prod.heliax.app`, `galileo.v2.prod.heliax.app`). Ported official balance/transfer client into `packages/anoma`; added shielded balance decryption + send form gated to BSC mainnet (chain 56) with real-funds warnings. BSC testnet not yet supported by Anoma config.
+-   `ActivityRegistry` v6 (`0xc88229...a604`): onchain payment-request records — `createRequest` stores the full signed payload + amount/tokenKind/expiry; `attachPayer` links payers; `getUserRequests`/`getPayerRequests`/`getRequest` power a fully onchain requests panel (localStorage removed). Request form now shows recipient address + public/confidential token selector; `/pay` renders the matching transfer form and auto-marks paid.

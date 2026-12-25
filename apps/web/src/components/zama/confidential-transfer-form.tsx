@@ -12,6 +12,7 @@ interface ConfidentialTransferFormProps {
   initialAmount?: string;
   amountLocked?: boolean;
   recipientLocked?: boolean;
+  onSuccess?: (txHash: string) => void;
 }
 
 const CONFIDENTIAL_USDC =
@@ -25,6 +26,7 @@ export function ConfidentialTransferForm({
   initialAmount = "",
   amountLocked = false,
   recipientLocked = false,
+  onSuccess,
 }: ConfidentialTransferFormProps) {
   const { address, isConnected } = useAccount();
   const chainId = useChainId();
@@ -103,6 +105,7 @@ export function ConfidentialTransferForm({
       });
 
       setTxHash(result.txHash);
+      onSuccess?.(result.txHash);
       setRecipient("");
       setAmount("");
     } catch (err) {

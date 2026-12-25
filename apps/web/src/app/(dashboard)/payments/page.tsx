@@ -1,6 +1,8 @@
 import { PublicTransferForm } from "@/components/payments/public-transfer-form";
 import { ConfidentialTransferForm } from "@/components/zama/confidential-transfer-form";
 import { SpendingGuard } from "@/components/zama/spending-guard";
+import { ShieldedTransfer } from "@/components/anoma/shielded-transfer";
+import { PaymentRequestsPanel } from "@/components/payments/payment-requests-panel";
 
 export default function PaymentsPage() {
   return (
@@ -26,6 +28,10 @@ export default function PaymentsPage() {
 
       <SpendingGuard />
 
+      <ShieldedTransfer />
+
+      <PaymentRequestsPanel />
+
       <section className="rounded-2xl border border-neutral-200 bg-white p-5">
         <h2 className="text-sm font-semibold text-neutral-950">
           How privacy works in BNPay
@@ -44,8 +50,8 @@ export default function PaymentsPage() {
           <p>
             <span className="font-medium text-neutral-900">Shielded</span> —
             Anoma private transfers hide amounts and recipients entirely.
-            Currently in development pending service access; your Anoma Pay
-            Address is already available under Receive.
+            Currently mainnet-only (real funds); your Anoma Pay Address is
+            available under Receive.
           </p>
           <p className="text-xs text-neutral-400">
             BNPay never silently switches a payment to a more public mode.

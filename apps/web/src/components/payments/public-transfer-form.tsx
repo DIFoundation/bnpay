@@ -31,12 +31,26 @@ const erc20Abi = [
   },
 ] as const;
 
-export function PublicTransferForm() {
+interface PublicTransferFormProps {
+  initialRecipient?: string;
+  initialAmount?: string;
+  amountLocked?: boolean;
+  recipientLocked?: boolean;
+  onSuccess?: (txHash: string) => void;
+}
+
+export function PublicTransferForm({
+  initialRecipient = "",
+  initialAmount = "",
+  amountLocked = false,
+  recipientLocked = false,
+  onSuccess,
+}: PublicTransferFormProps = {}) {
   const { address, isConnected } = useAccount();
   const chainId = useChainId();
 
-  const [recipient, setRecipient] = useState("");
-  const [amount, setAmount] = useState("");
+  const [recipient, setRecipient] = useState(initialRecipient);
+  const [amount, setAmount] = useState(initialAmount);
   const [txHash, setTxHash] = useState<`0x${string}` | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -140,8 +154,9 @@ export function PublicTransferForm() {
       });
 
       setTxHash(hash);
-      setRecipient("");
-      setAmount("");
+      onSuccess?.(hash);
+      if (!recipientLocked) setRecipient("");
+      if (!amountLocked) setAmount("");
     } catch (err) {
       setError(
         err instanceof Error
@@ -187,7 +202,7 @@ export function PublicTransferForm() {
             placeholder="0x..."
             value={recipient}
             onChange={(event) => setRecipient(event.target.value)}
-            disabled={isPending}
+            disabled={isPending || recipientLocked}
             autoComplete="off"
             spellCheck={false}
             className="w-full rounded-xl border border-neutral-200 bg-transparent px-4 py-3 text-sm outline-none focus:border-neutral-500 disabled:opacity-50"
@@ -213,7 +228,7 @@ export function PublicTransferForm() {
               placeholder="0.00"
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
-              disabled={isPending}
+              disabled={isPending || amountLocked}
               className="min-w-0 flex-1 rounded-xl bg-transparent px-4 py-3 text-sm outline-none disabled:opacity-50"
               required
             />

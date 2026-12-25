@@ -201,7 +201,9 @@ function AnomaIdentityContent({
             </p>
             <p className="mt-1 text-xs leading-5 text-neutral-500">
               Identity derivation only. This is not a payment transaction
-              and does not transfer tokens.
+              and does not transfer tokens. To restore this identity later,
+              reconnect the same wallet and sign again — the Pay Address
+              will be identical.
             </p>
           </div>
 

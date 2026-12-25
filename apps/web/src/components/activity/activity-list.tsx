@@ -2,6 +2,7 @@
 
 import { Activity, ArrowDownLeft, ArrowUpRight } from "lucide-react";
 import { useActivity } from "@/lib/use-activity";
+import { ReceiptDialog } from "@/components/activity/receipt-dialog";
 import type { RecordedPayment } from "@/lib/transaction-history";
 import type { RegistryEntry } from "@/lib/activity-registry";
 
@@ -107,14 +108,11 @@ function LocalRow({ payment }: { payment: RecordedPayment }) {
         <p className="text-sm text-zinc-700">
           {payment.amount ? `${payment.amount} ${payment.tokenLabel}` : "—"}
         </p>
-        <a
-          href={`https://testnet.bscscan.com/tx/${payment.txHash}`}
-          target="_blank"
-          rel="noreferrer"
-          className="break-all font-mono text-xs text-zinc-500 underline hover:text-zinc-800"
-        >
-          {shorten(payment.txHash)}
-        </a>
+        <ReceiptDialog txHash={payment.txHash}>
+          <span className="break-all font-mono text-xs text-zinc-500 underline hover:text-zinc-800">
+            {shorten(payment.txHash)}
+          </span>
+        </ReceiptDialog>
       </div>
     </article>
   );
@@ -185,14 +183,11 @@ function RegistryRow({ entry }: { entry: RegistryEntry }) {
               ? "Amount hidden"
               : ""}
         </p>
-        <a
-          href={`https://testnet.bscscan.com/tx/${entry.refId}`}
-          target="_blank"
-          rel="noreferrer"
-          className="break-all font-mono text-xs text-zinc-500 underline hover:text-zinc-800"
-        >
-          {shorten(entry.refId)}
-        </a>
+        <ReceiptDialog txHash={entry.refId}>
+          <span className="break-all font-mono text-xs text-zinc-500 underline hover:text-zinc-800">
+            {shorten(entry.refId)}
+          </span>
+        </ReceiptDialog>
       </div>
     </article>
   );
