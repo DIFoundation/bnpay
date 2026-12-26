@@ -2,15 +2,20 @@
 
 import { useState, type FormEvent } from "react";
 import { QRCodeSVG } from "qrcode.react";
-import { useAccount, useSignMessage, useWriteContract } from "wagmi";
+import {
+  useAccount,
+  usePublicClient,
+  useSignMessage,
+  useWriteContract,
+} from "wagmi";
 import { parseUnits, stringToHex } from "viem";
 import { Copy, QrCode, Share2 } from "lucide-react";
 import {
-  ACTIVITY_REGISTRY_ABI,
-  ACTIVITY_REGISTRY_ADDRESS,
-  REQUEST_STATUS,
+  PAYMENT_REQUEST_ABI,
+  PAYMENT_REQUEST_ADDRESS,
+  REQUEST_TOKEN_KIND,
   requestIdKey,
-} from "@/lib/activity-registry";
+} from "@/lib/payment-requests";
 import {
   BNB_TESTNET_CHAIN_ID,
   CONFIDENTIAL_USDC,
@@ -35,20 +40,26 @@ export function PaymentRequestForm() {
   const { writeContractAsync } = useWriteContract();
 
   const [amount, setAmount] = useState("");
+  const [message, setMessage] = useState("");
   const [expiry, setExpiry] = useState("86400");
   const [tokenKind, setTokenKind] = useState<"confidential" | "public">(
     "confidential",
   );
   const [requestUrl, setRequestUrl] = useState("");
   const [activeRequestId, setActiveRequestId] = useState("");
+  const [onchainState, setOnchainState] = useState<
+    "idle" | "pending" | "done" | "failed"
+  >("idle");
   const [copied, setCopied] = useState(false);
   const [error, setError] = useState("");
+  const publicClient = usePublicClient();
 
   async function generateRequest(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     setError("");
     setRequestUrl("");
+    setOnchainState("idle");
     setCopied(false);
 
     if (!isConnected || !address) {
@@ -90,6 +101,7 @@ export function PaymentRequestForm() {
       token:
         tokenKind === "public" ? PUBLIC_USDC : CONFIDENTIAL_USDC,
       ...(cleanAmount ? { amount: cleanAmount } : {}),
+      ...(message.trim() ? { message: message.trim() } : {}),
       expiresAt: Math.floor(Date.now() / 1000) + expirySeconds,
     };
 
@@ -121,21 +133,39 @@ export function PaymentRequestForm() {
 
       setRequestUrl(url);
       setActiveRequestId(signedRequest.requestId);
+      setOnchainState("pending");
 
-
-      // Best-effort: record the request onchain (visible to both sides).
-      void writeContractAsync({
-        address: ACTIVITY_REGISTRY_ADDRESS,
-        abi: ACTIVITY_REGISTRY_ABI,
-        functionName: "createRequest",
-        args: [
-          requestIdKey(signedRequest.requestId),
-          cleanAmount ? parseUnits(cleanAmount, 6) : 0n,
-          tokenKind === "public" ? 0 : 1,
-          BigInt(unsignedRequest.expiresAt),
-          stringToHex(encoded),
-        ],
-      }).catch(() => {});
+      // Record the request onchain so it shows in the requests panel for
+      // both sides. The signed link works regardless — this only affects
+      // onchain visibility/status tracking.
+      void (async () => {
+        try {
+          const hash = await writeContractAsync({
+            address: PAYMENT_REQUEST_ADDRESS,
+            abi: PAYMENT_REQUEST_ABI,
+            functionName: "createRequest",
+            args: [
+              requestIdKey(signedRequest.requestId),
+              // Confidential amounts are never stored onchain — the
+              // contract hides them via the CONFIDENTIAL token kind.
+              tokenKind === "public" && cleanAmount
+                ? parseUnits(cleanAmount, 6)
+                : 0n,
+              tokenKind === "public"
+                ? REQUEST_TOKEN_KIND.PUBLIC
+                : REQUEST_TOKEN_KIND.CONFIDENTIAL,
+              BigInt(unsignedRequest.expiresAt),
+              stringToHex(encoded),
+            ],
+          });
+          if (publicClient) {
+            await publicClient.waitForTransactionReceipt({ hash });
+          }
+          setOnchainState("done");
+        } catch {
+          setOnchainState("failed");
+        }
+      })();
     } catch (err) {
       if (err instanceof Error && err.name === "UserRejectedRequestError") {
         setError("You cancelled the wallet signature.");
@@ -176,7 +206,7 @@ export function PaymentRequestForm() {
   }
 
   return (
-    <section className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
+    <section className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6" id="request-payment">
       <div className="flex items-start gap-3">
         <div className="rounded-xl bg-amber-50 p-2.5 text-amber-700">
           <QrCode size={20} />
@@ -256,13 +286,31 @@ export function PaymentRequestForm() {
             />
 
             <span className="px-4 text-sm font-medium text-zinc-500">
-              cUSDC
+              {tokenKind === "confidential" ? "cUSDC" : "USDC"}
             </span>
           </div>
 
           <p className="mt-1.5 text-xs text-zinc-400">
             Leave blank if the payer should choose the amount.
           </p>
+        </div>
+
+        <div>
+          <label
+            htmlFor="request-message"
+            className="mb-2 block text-sm font-medium text-zinc-700"
+          >
+            Message (optional)
+          </label>
+          <input
+            id="request-message"
+            type="text"
+            maxLength={280}
+            placeholder="e.g. Invoice #123 — coffee meeting"
+            value={message}
+            onChange={(event) => setMessage(event.target.value)}
+            className="w-full rounded-xl border border-zinc-200 bg-transparent px-4 py-3 text-sm outline-none focus:border-zinc-500"
+          />
         </div>
 
         <div>
@@ -296,7 +344,9 @@ export function PaymentRequestForm() {
           }
           className="w-full rounded-xl bg-zinc-950 px-4 py-3 text-sm font-semibold text-white transition hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
         >
-          {isPending ? "Waiting for wallet signature..." : "Sign and create request"}
+          {isPending
+            ? "Waiting for wallet signature..."
+            : `Sign and create request of ${amount} ${tokenKind === "confidential" ? "cUSDC" : "USDC"}`}
         </button>
 
         <p className="text-xs leading-5 text-zinc-400">
@@ -374,12 +424,12 @@ export function PaymentRequestForm() {
                 onClick={async () => {
                   try {
                     await writeContractAsync({
-                      address: ACTIVITY_REGISTRY_ADDRESS,
-                      abi: ACTIVITY_REGISTRY_ABI,
+                      address: PAYMENT_REQUEST_ADDRESS,
+                      abi: PAYMENT_REQUEST_ABI,
                       functionName: "setRequestStatus",
                       args: [
                         requestIdKey(activeRequestId),
-                        REQUEST_STATUS.CANCELLED,
+                        3, // RequestStatus.CANCELLED
                       ],
                     });
                     setRequestUrl("");
@@ -399,6 +449,23 @@ export function PaymentRequestForm() {
             This request has been signed by the recipient wallet. It is
             not a blockchain payment or a reservation of funds. Anyone
             with the link can view it.
+          </p>
+
+          <p
+            className={`mt-2 text-xs font-medium ${
+              onchainState === "done"
+                ? "text-emerald-700"
+                : onchainState === "failed"
+                  ? "text-red-600"
+                  : "text-zinc-500"
+            }`}
+          >
+            {onchainState === "pending" &&
+              "Recording request onchain…"}
+            {onchainState === "done" &&
+              "Request recorded onchain — visible in the requests panel."}
+            {onchainState === "failed" &&
+              "Could not record the request onchain (link still works, but it won't appear in the requests panel)."}
           </p>
         </div>
       )}

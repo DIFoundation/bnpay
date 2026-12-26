@@ -22,6 +22,11 @@ the next. Update `docs/STATUS.md`, `docs/TASK_TRACKER.md` and
   Milestone B (Dec 29).
 - **Gate:** PASSED as a decision — Anoma transfers are descoped; Phase 2
   is conditional on credentials arriving.
+- **Update 2026-12-22:** Heliax endpoints opened without credentials
+  (`pay.v2.prod.heliax.app`, `galileo.v2.prod.heliax.app`); official
+  client ported into `packages/anoma`. Phase 2 partially executed —
+  shielded balance + transfer implemented, gated to BSC mainnet (chain
+  56) since Anoma has no BSC testnet config.
 
 ### Step 0.2 — Zama testnet evidence — PARTIAL 2026-12-21
 - Done without keys: verified on live BSC testnet via public RPC —
@@ -35,7 +40,9 @@ the next. Update `docs/STATUS.md`, `docs/TASK_TRACKER.md` and
 
 ### Step 0.3 — V0.1 exit review — DONE 2026-12-21
 - Anoma: proof path exists locally (keyring + Pay Address); transfers
-  blocked on Heliax credentials → documented deferral (ADR-009).
+  were blocked on Heliax credentials at the time → documented deferral
+  (ADR-009). Superseded 2026-12-22: endpoints opened, transfer
+  implemented (mainnet-only).
 - Zama: SDK integration built; live-tx evidence pending funded wallet.
 - Both tracks have either a working proof path or a documented deferral;
   no unresolved blocker makes V0.5 impossible → V0.1 exit criteria met
@@ -53,12 +60,18 @@ the next. Update `docs/STATUS.md`, `docs/TASK_TRACKER.md` and
 - **Accept:** code complete, `pnpm check` green; live testnet tx still
   pending a funded wallet (shared blocker).
 
-### Step 1.2 — Transaction activity (real data) — DONE 2026-12-21
-- `lib/transaction-history.ts`: localStorage records per connected
-  address; both transfer forms record on submit.
+### Step 1.2 — Transaction activity (real data) — DONE 2026-12-21, revised 2026-12-25
+- Original: `lib/transaction-history.ts` localStorage records per
+  connected address; both transfer forms record on submit.
 - `/activity` page (`ActivityList`): lists records, polls
   `getTransactionReceipt` every 10s for pending items, shows
   confirmed/failed.
+- **Revision 2026-12-25:** localStorage removed entirely — activity is
+  read exclusively from onchain `ActivityRegistry` (v8) via `eth_call`
+  (no `eth_getLogs`, no device storage). `transaction-history.ts`
+  deleted; `ReceiptView` now shows live onchain tx status.
+  Payment requests live in a dedicated `PaymentRequest` contract
+  (enum status/tokenKind) linked to the registry via activity entries.
 - **Accept:** implemented + green; manual verification pending wallet.
 
 ### Step 1.3 — Payment request hardening — DONE 2026-12-21
@@ -79,18 +92,25 @@ the next. Update `docs/STATUS.md`, `docs/TASK_TRACKER.md` and
 
 ## Phase 2 — Milestone B: Anoma private payments (Dec 29–Jan 3)
 
-*Only if Step 0.1 gate passed. Otherwise skip to Phase 3 and keep Anoma to
-identity/Pay Address only.*
+*Condition resolved 2026-12-22: Heliax endpoints are open and the client
+is ported into `packages/anoma`. Remaining scope: shielded deposit /
+withdrawal, private activity view, and BSC testnet support (currently
+mainnet-only, chain 56).*
 
-### Step 2.1 — Move Anoma logic into `packages/anoma`
+### Step 2.1 — Move Anoma logic into `packages/anoma` — DONE
 - Extract SDK init, keyring derivation, Pay Address helpers from
   `anoma-identity.tsx` into the package; keep WASM client-only.
 - **Accept:** component imports from package; typecheck/lint green.
+- Done: `packages/anoma` exports `initializeAnomaSdk`,
+  `deriveAnomaIdentity`, `getAnomaBalances`, `sendTransfer` and the
+  Heliax API client (`anoma-api.ts`, `transfer.ts`, `balances.ts`).
 
-### Step 2.2 — Private balance view
+### Step 2.2 — Private balance view — DONE (implemented)
 - Shielded balance for the derived keyring via Anoma SDK/indexer.
 - **Accept:** balance renders for a funded test keyring, or honest empty
   state.
+- Done: `getAnomaBalances` fetches + decrypts resources client-side;
+  funded-keyring evidence still pending (mainnet-only gate).
 
 ### Step 2.3 — Shielded deposit → transfer → withdrawal
 - Implement in order, each with its own testnet tx evidence.
@@ -127,8 +147,8 @@ identity/Pay Address only.*
 ### Step 3.3 — Encrypted payment amount + FHE comparison — DONE LOCALLY
 - Covered by `checkSpend` (encrypted amount input via `externalEuint128` +
   input proof, encrypted comparison, encrypted verdict output).
-- Both allow and reject paths tested locally. Live testnet demonstration
-  pending deployment.
+- Both allow and reject paths tested locally. Deployed to BSC testnet
+  2026-12-21; live demonstration pending a funded testnet wallet.
 
 ### Step 3.4 — Authorized decryption flow — DONE 2026-12-21
 - Contract grants decrypt ACL to verdict owner + contract via `FHE.allow`.

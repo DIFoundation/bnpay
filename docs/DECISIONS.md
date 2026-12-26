@@ -72,7 +72,16 @@ weakening settlement guarantees.
 
 ## ADR-009 --- Anoma service access (2026-12-21)
 
-**Status:** Blocked pending credentials\
+**Status:** Superseded 2026-12-22 — endpoints opened, see update below\
+**Update (2026-12-22):** The Heliax backend/indexer are now publicly
+reachable without credentials (`pay.v2.prod.heliax.app`,
+`galileo.v2.prod.heliax.app`), and the official API client was ported
+into `packages/anoma` (`anoma-api.ts`, `transfer.ts`, `balances.ts`).
+Shielded balance display and send UI are live but gated to BSC mainnet
+(chain 56) — Anoma's chain config does not include BSC testnet
+support yet (requested from the AnomaPay community). The original
+finding below is kept for history.\
+**Original status:** Blocked pending credentials\
 **Finding:** Official docs (`docs.anoma.net`) reference backend, indexer
 and Envio endpoints and state access requires contacting Heliax. The
 `anoma.money` service hostnames in the docs do not resolve publicly; the
@@ -90,13 +99,33 @@ Milestone B (Dec 29).\
 **Fallback:** Zama confidential payments carry the "private payments"
 story; Anoma remains a documented integration spike.
 
+## ADR-010 --- FHE verdict enforcement model (2026-12-25)
+
+**Status:** Accepted for V0.5 MVP\
+**Context:** `ConfidentialSpendingGuard.checkSpend` produces an encrypted
+`ebool` verdict; `consumeVerdict` makes it single-use onchain. The actual
+token transfer is a separate ERC-20/Zama transaction, so the verdict does
+not cryptographically gate settlement (B004).\
+**Decision:** Accept demonstrative enforcement for the hackathon MVP.
+`ConfidentialSpendingGuard` performs a genuine encrypted comparison and
+stores a single-use verdict (`consumeVerdict` prevents replay), and the
+`SpendingGuard` UI decrypts ALLOWED/DENIED results — but the confidential
+transfer form does **not** currently require a verdict, so the check is
+advisory, not enforced. Wiring verdict consumption into the transfer
+flow (app-level gate) or into settlement (contract-level) is deferred to
+V1.0.\
+**Consequence:** The privacy claim is "encrypted spending-limit
+computation with single-use onchain verdicts," not "payments gated by an
+encrypted policy." This limitation is disclosed in the UI and docs; it
+must not be overstated in the hackathon submission.\
+
 ## Open decisions
 
--   Embedded wallet provider and recovery.
--   Exact token(s) and addresses (public USDCMock `0xF468...24DC` and cUSDCMock `0xbD87...9e78` verified live on BSC testnet 2026-12-21).
--   ~~Anoma SDK version, endpoints and service dependencies~~ — resolved: SDK 2.0.1; endpoints need Heliax credentials (ADR-009).
--   Zama version, confidential token and contract addresses.
--   Onchain vs signed offchain payment requests for MVP.
--   FHE authorization-to-settlement binding.
--   QR schema finalization.
--   Indexing provider and private activity handling.
+-   Embedded wallet provider and recovery (deferred to V1.0, ADR-001).
+-   ~~Exact token(s) and addresses~~ — resolved: USDCMock `0xF468...24DC` (public) and cUSDCMock `0xbD87...9e78` (confidential) on BSC testnet.
+-   ~~Anoma SDK version, endpoints and service dependencies~~ — resolved: SDK 2.0.1; endpoints open since 2026-12-22 (ADR-009 update); BSC testnet support pending.
+-   ~~Zama version, confidential token and contract addresses~~ — resolved: `@zama-fhe/*` 3.9.2, cUSDCMock above, `ConfidentialSpendingGuard` `0x79d7...853f`, `ActivityRegistry` v7 `0xA48c...EF20`.
+-   ~~Onchain vs signed offchain payment requests for MVP~~ — resolved: signed `onchain-finance:payment:v1` payload stored onchain via `ActivityRegistry.createRequest`.
+-   ~~FHE authorization-to-settlement binding~~ — resolved for MVP: app-level enforcement accepted (ADR-010); contract-side binding deferred post-hackathon.
+-   ~~QR schema finalization~~ — resolved: `onchain-finance:payment:v1` implemented.
+-   ~~Indexing provider and private activity handling~~ — resolved for MVP: `ActivityRegistry` reads via `eth_call`, no indexer; confidential amounts stored as 0.

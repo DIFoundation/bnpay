@@ -15,18 +15,18 @@ pnpm typecheck  # tsc --noEmit
 
 Copy `.env.example` at the repo root to `.env.local`. Key variables:
 
-- `NEXT_PUBLIC_BNB_TESTNET_RPC_URL` — BSC testnet RPC (optional override)
-- `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID` — WalletConnect project ID
-- `ANOMA_BACKEND_URL`, `ANOMA_INDEXER_URL`, `ANOMA_ENVIO_URL` — Anoma service endpoints (not yet required by the app)
+- `NEXT_PUBLIC_BNB_TESTNET_RPC_URL` — BSC testnet RPC (optional override; this is the only env var the app currently reads)
+- `NEXT_PUBLIC_WALLETCONNECT_PROJECT_ID`, `ANOMA_BACKEND_URL`, `ANOMA_INDEXER_URL`, `ANOMA_ENVIO_URL` — reserved for future use; Anoma endpoints are currently hardcoded in `packages/anoma` and WalletConnect is not configured (injected connector only)
 
 ## Routes
 
-- `/dashboard` — overview (currently uses mock data)
-- `/payments` — confidential cUSDC transfer (Zama)
-- `/receive` — receive details, Anoma Pay Address identity, payment request creation, confidential balance
-- `/pay?request=...` — payment request review + pay flow
+- `/dashboard` — overview with real wallet balances and merged local + onchain activity
+- `/payments` — public USDC transfer, confidential cUSDC transfer (Zama), spending guard, shielded transfer (Anoma, BSC mainnet only), payment requests panel
+- `/receive` — receive details, Anoma Pay Address identity, payment request creation (onchain via `PaymentRequest` contract), confidential balance
+- `/pay?request=...` — payment request review + pay flow (QR scan supported)
 - `/wallet` — wallet connection, native + confidential balances, shield form
-- `/activity`, `/settings` — placeholders
+- `/activity` — full activity history read exclusively from the onchain ActivityRegistry (no local storage) with receipt dialog (`ReceiptDialog`/`ReceiptView`, live tx status, BscScan link)
+- `/settings` — wallet connection, privacy card, deployed contract addresses
 - `/dev/anoma`, `/dev/zama` — integration diagnostics (not indexed)
 
 See `docs/` at the repo root for architecture, status and integration notes.

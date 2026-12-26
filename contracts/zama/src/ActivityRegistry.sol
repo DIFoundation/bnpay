@@ -5,6 +5,7 @@ pragma solidity ^0.8.27;
 /// @notice Users record payment-related actions; each user can only read
 ///         their own entries. Amounts flagged confidential are stored as 0
 ///         onchain so no plaintext value leaks through the registry.
+///         Payment requests live in the separate PaymentRequest contract.
 contract ActivityRegistry {
     enum Kind {
         PUBLIC_TRANSFER,
@@ -32,39 +33,46 @@ contract ActivityRegistry {
     }
 
     uint256 public nextId;
+    /// @notice Per-user entry count (dense index into _userEntryId).
     mapping(address => uint256) public activityCount;
     mapping(address => mapping(uint256 => Entry)) private _entries;
+    /// @notice user => dense index => global entry id.
+    mapping(address => mapping(uint256 => uint256)) private _userEntryId;
 
-    // Payment-request lifecycle: requestId (bytes32) -> status.
-    // 0 = none/unknown, 1 = pending, 2 = paid, 3 = cancelled.
-    // Expiry is evaluated client-side from the request payload.
-    mapping(bytes32 => uint8) public requestStatus;
-    mapping(bytes32 => uint256) public requestStatusAt;
+    /// @notice Contract owner — can designate the trusted request writer.
+    address public owner;
+    /// @notice Trusted contract allowed to write entries on behalf of users
+    ///         (the PaymentRequest contract). Zero disables recordFor.
+    address public requestWriter;
 
-    event RequestStatusChanged(bytes32 indexed requestId, uint8 status, uint256 timestamp);
+    event RequestWriterUpdated(address indexed writer);
 
-    /// @notice Full payment-request record stored onchain so both the
-    ///         requester and the payer can see it without local storage.
-    struct PaymentRequestRecord {
-        bytes32 id;          // keccak256 of the request's requestId string
-        address requester;   // who created the request (msg.sender)
-        address payer;       // who opened/paid it (address(0) until attached)
-        uint256 amount;      // smallest units; 0 = any amount
-        uint8 tokenKind;     // 0 = public, 1 = confidential
-        uint256 expiresAt;
-        uint8 status;        // 0 unknown, 1 pending, 2 paid, 3 cancelled
-        uint256 createdAt;
-        bytes payload;       // base64url-encoded signed payment request
+    constructor() {
+        owner = msg.sender;
     }
 
-    mapping(bytes32 => PaymentRequestRecord) public requests;
-    /// @notice requestIds created by each user (requester side).
-    mapping(address => bytes32[]) public userRequests;
-    /// @notice requestIds each user is paying (payer side).
-    mapping(address => bytes32[]) public payerRequests;
+    /// @notice Designate which contract may call recordFor. Owner only.
+    function setRequestWriter(address writer) external {
+        require(msg.sender == owner, "not owner");
+        requestWriter = writer;
+        emit RequestWriterUpdated(writer);
+    }
 
-    event RequestCreated(bytes32 indexed requestId, address indexed requester);
-    event PayerAttached(bytes32 indexed requestId, address indexed payer);
+    /// @notice Write an entry for `user` on behalf of the trusted request
+    ///         writer — used so PaymentRequest can log activity for both
+    ///         parties inside the same transaction (no extra signatures).
+    function recordFor(
+        address user,
+        Kind kind,
+        bytes32 refId,
+        address counterparty,
+        uint256 amount,
+        Privacy privacy,
+        bool incoming
+    ) external {
+        require(msg.sender == requestWriter, "not writer");
+        _record(user, kind, refId, counterparty, amount, privacy, incoming);
+    }
 
     event ActivityRecorded(
         uint256 indexed id,
@@ -132,107 +140,10 @@ contract ActivityRegistry {
         e.privacy = privacy;
         e.incoming = incoming;
         e.timestamp = block.timestamp;
-        activityCount[user] = id + 1;
+        uint256 seq = activityCount[user];
+        _userEntryId[user][seq] = id;
+        activityCount[user] = seq + 1;
         emit ActivityRecorded(id, user, kind, refId, counterparty, privacy, e.timestamp);
-    }
-
-    /// @notice Create an onchain payment-request record. The requester is
-    ///         always msg.sender; amount 0 means "any amount".
-    function createRequest(
-        bytes32 requestId,
-        uint256 amount,
-        uint8 tokenKind,
-        uint256 expiresAt,
-        bytes calldata payload
-    ) external {
-        require(requests[requestId].requester == address(0), "request exists");
-        requests[requestId] = PaymentRequestRecord({
-            id: requestId,
-            requester: msg.sender,
-            payer: address(0),
-            amount: amount,
-            tokenKind: tokenKind,
-            expiresAt: expiresAt,
-            status: 1,
-            createdAt: block.timestamp,
-            payload: payload
-        });
-        userRequests[msg.sender].push(requestId);
-        requestStatus[requestId] = 1;
-        requestStatusAt[requestId] = block.timestamp;
-        emit RequestCreated(requestId, msg.sender);
-        emit RequestStatusChanged(requestId, 1, block.timestamp);
-    }
-
-    /// @notice Attach the payer when they open a request link. Idempotent
-    ///         per payer; a request can accumulate multiple payers.
-    function attachPayer(bytes32 requestId) external {
-        PaymentRequestRecord storage r = requests[requestId];
-        require(r.requester != address(0), "unknown request");
-        if (r.payer == address(0)) {
-            r.payer = msg.sender;
-            emit PayerAttached(requestId, msg.sender);
-        }
-        payerRequests[msg.sender].push(requestId);
-    }
-
-    /// @notice Update the lifecycle status of a payment request.
-    /// @dev MVP trust model: status is informational only — anyone may set
-    ///      it. The /pay flow only treats a request as payable after local
-    ///      signature + format validation regardless of this status.
-    function setRequestStatus(bytes32 requestId, uint8 status) external {
-        require(status >= 1 && status <= 3, "invalid status");
-        requestStatus[requestId] = status;
-        requestStatusAt[requestId] = block.timestamp;
-        if (requests[requestId].requester != address(0)) {
-            requests[requestId].status = status;
-        }
-        emit RequestStatusChanged(requestId, status, block.timestamp);
-    }
-
-    /// @notice Read a request record by id.
-    function getRequest(bytes32 requestId)
-        external
-        view
-        returns (PaymentRequestRecord memory)
-    {
-        return requests[requestId];
-    }
-
-    /// @notice requestIds a user created (requester side), newest last.
-    function getUserRequests(address user, uint256 offset, uint256 limit)
-        external
-        view
-        returns (bytes32[] memory)
-    {
-        bytes32[] storage list = userRequests[user];
-        uint256 len = list.length;
-        if (offset >= len) return new bytes32[](0);
-        uint256 end = offset + limit;
-        if (end > len) end = len;
-        bytes32[] memory out = new bytes32[](end - offset);
-        for (uint256 i = offset; i < end; i++) {
-            out[i - offset] = list[i];
-        }
-        return out;
-    }
-
-    /// @notice requestIds a user is paying (payer side).
-    function getPayerRequests(address user, uint256 offset, uint256 limit)
-        external
-        view
-        returns (bytes32[] memory)
-    {
-        bytes32[] storage list = payerRequests[user];
-        uint256 len = list.length;
-        if (offset >= len) return new bytes32[](0);
-        uint256 end = offset + limit;
-        if (end > len) end = len;
-        bytes32[] memory out = new bytes32[](end - offset);
-        for (uint256 i = offset; i < end; i++) {
-            out[i - offset] = list[i];
-        }
-        return out;
     }
 
     /// @notice Paginated read of a user's own activity, newest first.
@@ -247,8 +158,8 @@ contract ActivityRegistry {
         uint256 n = limit < available ? limit : available;
         out = new Entry[](n);
         for (uint256 i = 0; i < n; i++) {
-            // newest first: index = total - 1 - offset - i
-            out[i] = _entries[user][total - 1 - offset - i];
+            // newest first: dense index = total - 1 - offset - i
+            out[i] = _entries[user][_userEntryId[user][total - 1 - offset - i]];
         }
     }
 }

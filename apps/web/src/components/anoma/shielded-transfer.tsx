@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useAccount, useChainId, useSignMessage } from "wagmi";
-import { bsc, bscTestnet } from "wagmi/chains";
+import { bscTestnet } from "wagmi/chains";
 import { parseUnits } from "viem";
 import {
   deriveAnomaIdentity,
@@ -14,14 +14,15 @@ import {
   type AnomaBalance,
 } from "@bnpay/anoma";
 import { LoaderCircle, ShieldCheck } from "lucide-react";
+import { ANOMA_CHAIN_ID } from "@/lib/contracts";
 
 const ANOMA_DERIVATION_MESSAGE =
   "BNPay Anoma Pay Address derivation v1";
 
 /**
- * Shielded (Anoma) balance + send. Anoma's open backend currently only
- * supports mainnet chains (BSC mainnet = chain 56), so this is gated to
- * mainnet with explicit warnings — real funds.
+ * Shielded (Anoma) balance + send. Gated to ANOMA_CHAIN_ID (default BSC
+ * mainnet = 56, the only chain Anoma's open backend currently lists) —
+ * real funds.
  */
 export function ShieldedTransfer() {
   const { address, isConnected } = useAccount();
@@ -43,7 +44,7 @@ export function ShieldedTransfer() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const onBscMainnet = chainId === bsc.id;
+  const onAnomaChain = chainId === ANOMA_CHAIN_ID;
   const onBscTestnet = chainId === bscTestnet.id;
 
   async function unlock() {
@@ -143,12 +144,13 @@ export function ShieldedTransfer() {
         <p className="mt-4 text-sm text-amber-700">Connect your wallet first.</p>
       ) : onBscTestnet ? (
         <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-          You are on BNB testnet. Anoma currently only supports mainnet —
-          switch to BNB Smart Chain Mainnet to use shielded payments.
+          You are on BNB testnet. Anoma shielded transfers are currently
+          enabled on chain {ANOMA_CHAIN_ID} — switch networks to use them.
         </p>
-      ) : !onBscMainnet ? (
+      ) : !onAnomaChain ? (
         <p className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-          Switch to BNB Smart Chain Mainnet for shielded payments.
+          Switch to the network Anoma supports (chain {ANOMA_CHAIN_ID}) for
+          shielded payments.
         </p>
       ) : !ready ? (
         <button

@@ -56,11 +56,20 @@
                                                                               verified at
                                                                               `/dev/anoma`
 
-  T007        Verify Anoma                P0          Blocked     T006        Backend,
-              endpoints/indexer/service                                        indexer and
-              access                                                           Envio access
-                                                                              unconfirmed;
-                                                                              env vars empty
+  T007        Verify Anoma                P0          Done        T006        Heliax
+              endpoints/indexer/service                                        backend +
+              access                                                           indexer open
+                                                                              since
+                                                                              2026-12-22
+                                                                              (`pay.v2.
+                                                                              prod.heliax.
+                                                                              app`,
+                                                                              `galileo.v2.
+                                                                              prod.heliax.
+                                                                              app`); client
+                                                                              ported to
+                                                                              `packages/
+                                                                              anoma`
 
   T008        Prove Anoma keyring and Pay P0          Done        T006        `AnomaIdentity`
               Address                                                         derives keyring
@@ -70,9 +79,18 @@
                                                                               validates Pay
                                                                               Address
 
-  T009        Prove Anoma                 P0          Not started T007,T008   Requires
-              deposit/transfer/withdraw                                        backend access
-              flow
+  T009        Prove Anoma                 P0          In progress T007,T008   Shielded
+              deposit/transfer/withdraw                                        transfer
+              flow                                                             implemented
+                                                                              in
+                                                                              `packages/
+                                                                              anoma` +
+                                                                              `/payments`,
+                                                                              gated to BSC
+                                                                              mainnet;
+                                                                              deposit /
+                                                                              withdraw not
+                                                                              done
 
   T010        Verify Zama FHEVM version   P0          Done        T004        @zama-fhe/sdk
               and BNB testnet                                                 + react-sdk
@@ -130,12 +148,17 @@
                                                                               funded
                                                                               wallet
 
-  T104        Implement payment     P0          In progress T103             Offchain signed
-              request lifecycle                                               request schema
-                                                                              v1 implemented;
-                                                                              not bound to
-                                                                              onchain
-                                                                              settlement
+  T104        Implement payment     P0          Done        T103             Signed request
+              request lifecycle                                               schema v1 +
+                                                                              onchain records
+                                                                              via
+                                                                              ActivityRegistry
+                                                                              v7
+                                                                              (`createRequest`/
+                                                                              `attachPayer`/
+                                                                              `markPaid`);
+                                                                              `/pay` auto-marks
+                                                                              paid
 
   T105        Implement             P0          Done        T104             `/pay?request=`
               payment-link                                                    resolves
@@ -154,32 +177,46 @@
                                                                               recipient +
                                                                               amount locked
 
-  T108        Implement transaction P0          In progress T103             `/activity`
-              activity                                                        lists payments
-                                                                              recorded on
-                                                                              device with
-                                                                              receipt
-                                                                              polling;
-                                                                              dashboard
-                                                                              still mock
+  T108        Implement transaction P0          Done        T103             `/activity` +
+              activity                                                        dashboard read
+                                                                              exclusively
+                                                                              from
+                                                                              ActivityRegistry
+                                                                              v6 entries —
+                                                                              onchain only,
+                                                                              no
+                                                                              localStorage;
+                                                                              receipt dialog
+                                                                              + tx status
 
   T109        Implement Anoma       P0          In progress T009             `@bnpay/anoma`
               adapter                                                          package:
-                                                                              SDK init +
-                                                                              identity
-                                                                              derivation;
-                                                                              service calls
-                                                                              pending
-                                                                              credentials
+                                                                              SDK init,
+                                                                              identity,
+                                                                              balances,
+                                                                              transfer via
+                                                                              Heliax client;
+                                                                              mainnet-only
+                                                                              gate (chain 56)
 
-  T110        Implement private     P0          Not started T109
-              balance view
+  T110        Implement private     P0          Done        T109             `getAnomaBalances`
+              balance view                                                    decrypts
+                                                                              shielded
+                                                                              balances;
+                                                                              shown in
+                                                                              shielded
+                                                                              transfer UI
 
   T111        Implement shielded    P0          Not started T109
               deposit
 
-  T112        Implement shielded    P0          Not started T109
-              transfer
+  T112        Implement shielded    P0          In progress T109             `sendTransfer` +
+              transfer                                                          `ShieldedTransfer`
+                                                                              UI done;
+                                                                              gated to BSC
+                                                                              mainnet;
+                                                                              live tx
+                                                                              pending
 
   T113        Implement shielded    P0          Not started T109
               withdrawal
@@ -216,10 +253,12 @@
                                                                               binding (B004)
                                                                               open
 
-  T119        Implement authorized  P0          In progress T118             Verdict ebool
+  T119        Implement authorized  P0          Done        T118             Verdict ebool
               decryption flow                                                 decrypts via
                                                                               `useDecryptValues`
                                                                               (owner ACL);
+                                                                              implemented in
+                                                                              `SpendingGuard`
 
   T120        Implement             P0          Done        T109,T115        Privacy-mode copy on
               privacy-mode                                                    dashboard card +
@@ -300,28 +339,38 @@
   ID          Blocker      Impact       Owner       Resolution / next       Status
                                                     action
   ----------- ------------ ------------ ----------- ----------------------- -----------
-  B001        Obtain Heliax Blocks       TBD         Contact Heliax /       Open
-              credentials   private                  hackathon organizers
-              for Anoma     payment                  for backend /
-              backend,                                indexer / Envio
-              indexer,                                access; published
-              Envio                                  SDK 2.0.1 lacks the
-                                                       API client classes
-                                                       (ADR-009)
+  B001        Obtain Heliax Resolved   ---         Heliax backend /        Resolved
+              credentials   (no                                indexer open
+              for Anoma     longer                            2026-12-22
+              backend,                                without
+              indexer,                                credentials;
+              Envio                                  official client
+                                                       ported into
+                                                       `packages/anoma`.
+                                                       Remaining: BSC
+                                                       testnet unsupported
+                                                       (mainnet-only
+                                                       gate)
 
-  B002        Confirm Zama Partially    TBD         SDK 3.9.2 + BSC testnet Partially
-              supported    resolved                preset confirmed; own resolved
-              version and                            contract deployment
-              testnet                              still pending
+  B002        Confirm Zama Resolved     ---         SDK 3.9.2 + BSC testnet Resolved
+              supported    (deployed)              preset confirmed;
+              version and                            ConfidentialSpending
+              testnet                              Guard deployed to
+                                                       BSC testnet
+                                                       2026-12-21. Live
+                                                       confidential tx
+                                                       still needs funded
+                                                       testnet wallet
 
   B003        Select       Deferred     TBD         External wallet first;   Open
               embedded     to V1.0                 revisit provider
               wallet                                 selection in V1.0
 
-  B004        Define how   Blocks       TBD         Design contract binding Open
-              FHE result   secure                   and test before
-              authorizes   end-to-end               Milestone C
-              settlement
+  B004        Define how   Accepted     ---         App-level/demo         Resolved
+              FHE result   for MVP                   enforcement for V0.5   (ADR-010);
+              authorizes                            per ADR-010;            contract
+              settlement                            settlement binding     binding
+                                                       deferred to V1.0       deferred
   -------------------------------------------------------------------------------------
 
 ## Weekly review questions

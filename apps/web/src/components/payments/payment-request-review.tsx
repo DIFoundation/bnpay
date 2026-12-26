@@ -2,23 +2,26 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, ShieldCheck } from "lucide-react";
-import { usePublicClient, useAccount, useWriteContract } from "wagmi";
+import { usePublicClient } from "wagmi";
 import { ConfidentialTransferForm } from "@/components/zama/confidential-transfer-form";
-import { PublicTransferForm } from "@/components/payments/public-transfer-form";
+import { PublicRequestPayment } from "@/components/payments/public-request-payment";
 import { PUBLIC_USDC } from "@/lib/payment-request";
 import {
-  ACTIVITY_REGISTRY_ABI,
-  ACTIVITY_REGISTRY_ADDRESS,
+  PAYMENT_REQUEST_ABI,
+  PAYMENT_REQUEST_ADDRESS,
   REQUEST_STATUS,
   REQUEST_STATUS_LABELS,
   requestIdKey,
-} from "@/lib/activity-registry";
+} from "@/lib/payment-requests";
 import {
   decodePaymentRequest,
   validatePaymentRequest,
   verifyPaymentRequest,
   type PaymentRequest,
 } from "@/lib/payment-request";
+
+const ZERO_HASH =
+  "0x0000000000000000000000000000000000000000000000000000000000000000";
 
 export function PaymentRequestReview({
   encodedRequest,
@@ -71,46 +74,48 @@ export function PaymentRequestReview({
       ? verification.status
       : "verifying";
 
-  const { address: payerAddress } = useAccount();
   const publicClient = usePublicClient();
-  const { writeContractAsync } = useWriteContract();
   const [requestStatus, setRequestStatus] = useState<number | null>(null);
-  const [statusError, setStatusError] = useState<string | null>(null);
+  const [paidInfo, setPaidInfo] = useState<{
+    paidBy: string;
+    paidTx: string;
+  } | null>(null);
+  const [confidentialSent, setConfidentialSent] = useState(false);
 
-  // Read onchain request status (informational only).
+  // Read the onchain request record (status + payment claim).
   useEffect(() => {
     if (!request || !publicClient) return;
     let cancelled = false;
     publicClient
       .readContract({
-        address: ACTIVITY_REGISTRY_ADDRESS,
-        abi: ACTIVITY_REGISTRY_ABI,
-        functionName: "requestStatus",
+        address: PAYMENT_REQUEST_ADDRESS,
+        abi: PAYMENT_REQUEST_ABI,
+        functionName: "getRequest",
         args: [requestIdKey(request.requestId)],
       })
-      .then((s) => {
-        if (!cancelled) setRequestStatus(Number(s));
+      .then((r) => {
+        if (cancelled) return;
+        const rec = r as unknown as {
+          status: number;
+          paidBy: `0x${string}`;
+          paidTx: `0x${string}`;
+        };
+        setRequestStatus(rec.status);
+        if (rec.status === REQUEST_STATUS.PAID) {
+          setPaidInfo({
+            paidBy: rec.paidBy,
+            paidTx:
+              rec.paidTx === ZERO_HASH
+                ? ""
+                : `${rec.paidTx.slice(0, 10)}…`,
+          });
+        }
       })
       .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, [request, publicClient]);
-
-  async function markRequestPaid() {
-    if (!request) return;
-    try {
-      await writeContractAsync({
-        address: ACTIVITY_REGISTRY_ADDRESS,
-        abi: ACTIVITY_REGISTRY_ABI,
-        functionName: "setRequestStatus",
-        args: [requestIdKey(request.requestId), REQUEST_STATUS.PAID],
-      });
-      setRequestStatus(REQUEST_STATUS.PAID);
-    } catch (err) {
-      setStatusError(err instanceof Error ? err.message : "Failed to update status.");
-    }
-  }
 
   if (!result.valid) {
     return (
@@ -133,6 +138,11 @@ export function PaymentRequestReview({
     return null;
   }
 
+  const isPublic = request.token.toLowerCase() === PUBLIC_USDC.toLowerCase();
+  const linkInactive =
+    requestStatus === REQUEST_STATUS.PAID ||
+    requestStatus === REQUEST_STATUS.CANCELLED;
+
   return (
     <div className="space-y-6">
       <section className="rounded-2xl border border-zinc-200 bg-white p-5 sm:p-6">
@@ -151,11 +161,20 @@ export function PaymentRequestReview({
             </p>
           </div>
 
+          {request.message && (
+            <div>
+              <p className="text-xs font-medium text-zinc-500">Message</p>
+              <p className="mt-1 rounded-xl bg-zinc-50 px-4 py-3 text-sm text-zinc-800">
+                {request.message}
+              </p>
+            </div>
+          )}
+
           <div className="grid gap-4 sm:grid-cols-2">
             <div>
               <p className="text-xs font-medium text-zinc-500">Token</p>
               <p className="mt-1 text-sm font-semibold text-zinc-900">
-                {request.token.toLowerCase() === PUBLIC_USDC.toLowerCase()
+                {isPublic
                   ? "USDCMock (public)"
                   : "cUSDCMock (confidential)"}
               </p>
@@ -169,7 +188,7 @@ export function PaymentRequestReview({
             <div>
               <p className="text-xs font-medium text-zinc-500">Requested amount</p>
               <p className="mt-1 text-sm font-semibold text-zinc-900">
-                {request.amount ? `${request.amount} cUSDC` : "Any amount"}
+                {request.amount ? `${request.amount} ${isPublic ? "USDC" : "cUSDC"}` : "Any amount"}
               </p>
             </div>
             <div>
@@ -198,21 +217,19 @@ export function PaymentRequestReview({
                   ? " (untracked)"
                   : ""}
               </p>
-            </div>
-            {requestStatus !== REQUEST_STATUS.PAID &&
-              requestStatus !== REQUEST_STATUS.CANCELLED && (
-                <button
-                  type="button"
-                  onClick={markRequestPaid}
-                  className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
-                >
-                  Mark as paid
-                </button>
+              {paidInfo && (
+                <p className="mt-1 break-all font-mono text-[11px] text-zinc-500">
+                  confirmed by {paidInfo.paidBy}
+                  {paidInfo.paidTx ? ` · tx ${paidInfo.paidTx}` : ""}
+                </p>
               )}
+            </div>
+            <p className="max-w-[45%] text-right text-[11px] leading-4 text-zinc-400">
+              {isPublic
+                ? "Public requests are paid and closed in a single transaction."
+                : "Confidential requests close when the recipient confirms receipt onchain."}
+            </p>
           </div>
-          {statusError && (
-            <p className="text-xs text-red-600">{statusError}</p>
-          )}
         </div>
       </section>
 
@@ -249,30 +266,60 @@ export function PaymentRequestReview({
         </section>
       )}
 
-      {signatureStatus === "verified" && payerAddress && (
-        <VerifiedTracker request={request} />
+      {signatureStatus === "verified" && linkInactive && (
+        <section className="rounded-2xl border border-zinc-200 bg-zinc-50 p-5 text-center">
+          <p className="font-semibold text-zinc-900">
+            {requestStatus === REQUEST_STATUS.PAID
+              ? "This request has been paid."
+              : "This request was cancelled."}
+          </p>
+          <p className="mt-1 text-sm text-zinc-500">
+            The link is inactive — ask the sender for a new request if
+            another payment is needed.
+          </p>
+        </section>
       )}
 
-      {signatureStatus === "verified" && (
+      {signatureStatus === "verified" && !linkInactive && isPublic && (
         <>
-          {request.token.toLowerCase() === PUBLIC_USDC.toLowerCase() ? (
-            <PublicTransferForm
-              initialRecipient={request.recipient}
-              initialAmount={request.amount ?? ""}
-              amountLocked={Boolean(request.amount)}
-              recipientLocked
-              onSuccess={() => void markRequestPaid()}
-            />
+          <PublicRequestPayment
+            initialRecipient={request.recipient}
+            requestId={requestIdKey(request.requestId)}
+            fixedAmount={request.amount}
+            onPaid={() => {
+              setRequestStatus(REQUEST_STATUS.PAID);
+              setPaidInfo({ paidBy: "", paidTx: "" });
+            }}
+          />
+          <p className="text-center text-xs leading-5 text-zinc-400">
+            Signature verified for {request.recipient}. A request link is not
+            an onchain one-time invoice. It does not reserve funds or prevent
+            someone from paying it more than once.
+          </p>
+        </>
+      )}
+
+      {signatureStatus === "verified" && !linkInactive && !isPublic && (
+        <>
+          {confidentialSent ? (
+            <section className="rounded-2xl border border-emerald-200 bg-emerald-50 p-5">
+              <p className="font-semibold text-emerald-900">
+                Confidential payment submitted.
+              </p>
+              <p className="mt-1 text-sm leading-6 text-emerald-800">
+                Once the transfer settles, the recipient confirms receipt
+                onchain and this request is marked paid automatically.
+              </p>
+            </section>
           ) : (
             <ConfidentialTransferForm
               initialRecipient={request.recipient}
               initialAmount={request.amount ?? ""}
               amountLocked={Boolean(request.amount)}
               recipientLocked
-              onSuccess={() => void markRequestPaid()}
+              onSuccess={() => setConfidentialSent(true)}
             />
           )}
-
           <p className="text-center text-xs leading-5 text-zinc-400">
             Signature verified for {request.recipient}. A request link is not
             an onchain one-time invoice. It does not reserve funds or prevent
@@ -282,20 +329,4 @@ export function PaymentRequestReview({
       )}
     </div>
   );
-}
-
-/** Attaches the payer onchain when a verified request is opened. */
-function VerifiedTracker({ request }: { request: PaymentRequest }) {
-  const { writeContractAsync } = useWriteContract();
-
-  useEffect(() => {
-    void writeContractAsync({
-      address: ACTIVITY_REGISTRY_ADDRESS,
-      abi: ACTIVITY_REGISTRY_ABI,
-      functionName: "attachPayer",
-      args: [requestIdKey(request.requestId)],
-    }).catch(() => {});
-  }, [request, writeContractAsync]);
-
-  return null;
 }

@@ -18,6 +18,7 @@ import {
   LogOut,
   Wallet,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 
 function shortenAddress(address: string) {
   return `${address.slice(0, 6)}...${address.slice(-4)}`;
@@ -29,6 +30,8 @@ export function WalletMenu() {
   const { connectors, connect, isPending } = useConnect();
   const { disconnect } = useDisconnect();
   const { switchChain, isPending: isSwitching } = useSwitchChain();
+  
+  const router = useRouter();
 
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -139,6 +142,14 @@ export function WalletMenu() {
                 <Copy size={13} />
               )}
               {copied ? "Copied" : "Copy address"}
+            </button>
+            <button
+              type="button"
+              onClick={() => router.push("/wallet")}
+              className="mt-2 flex items-center gap-1.5 text-xs font-medium text-zinc-600 hover:text-zinc-900"
+            >
+              <Wallet size={13} />
+              View Balance
             </button>
           </div>
 

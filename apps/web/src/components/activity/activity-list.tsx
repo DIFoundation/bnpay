@@ -1,20 +1,13 @@
 "use client";
 
-import { Activity, ArrowDownLeft, ArrowUpRight } from "lucide-react";
+import { Activity, ArrowDownLeft, ArrowUpRight, RefreshCw } from "lucide-react";
 import { useActivity } from "@/lib/use-activity";
 import { ReceiptDialog } from "@/components/activity/receipt-dialog";
-import type { RecordedPayment } from "@/lib/transaction-history";
 import type { RegistryEntry } from "@/lib/activity-registry";
 
 function shorten(value: string) {
   return `${value.slice(0, 6)}...${value.slice(-4)}`;
 }
-
-const statusStyles: Record<RecordedPayment["status"], string> = {
-  pending: "bg-amber-100 text-amber-800",
-  confirmed: "bg-emerald-100 text-emerald-800",
-  failed: "bg-red-100 text-red-800",
-};
 
 const KIND_LABELS: Record<number, { label: string; confidential: boolean }> = {
   0: { label: "Public transfer", confidential: false },
@@ -25,7 +18,7 @@ const KIND_LABELS: Record<number, { label: string; confidential: boolean }> = {
 };
 
 export function ActivityList() {
-  const { entries, isConnected } = useActivity();
+  const { entries, isConnected, refresh } = useActivity();
 
   if (!isConnected) {
     return (
@@ -56,65 +49,24 @@ export function ActivityList() {
 
   return (
     <section className="space-y-3">
-      {entries.map((entry) =>
-        entry.source === "local" ? (
-          <LocalRow key={entry.payment.id} payment={entry.payment} />
-        ) : (
-          <RegistryRow key={entry.entry.id.toString()} entry={entry.entry} />
-        ),
-      )}
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={() => void refresh()}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-200 px-3 py-1.5 text-xs font-medium text-zinc-600 hover:bg-zinc-50"
+        >
+          <RefreshCw size={12} />
+          Refresh
+        </button>
+      </div>
+      {entries.map((entry) => (
+        <RegistryRow key={entry.id.toString()} entry={entry} />
+      ))}
       <p className="pt-2 text-center text-xs text-zinc-400">
-        Combines payments sent from this device with onchain token transfers
-        and spending-guard events involving your wallet.
+        Onchain token transfers and spending-guard events recorded in the
+        ActivityRegistry contract.
       </p>
     </section>
-  );
-}
-
-function LocalRow({ payment }: { payment: RecordedPayment }) {
-  return (
-    <article className="rounded-2xl border border-zinc-200 bg-white p-4 sm:p-5">
-      <div className="flex items-start justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div
-            className={`flex h-10 w-10 items-center justify-center rounded-xl ${
-              payment.type === "confidential"
-                ? "bg-amber-50 text-amber-700"
-                : "bg-emerald-50 text-emerald-700"
-            }`}
-          >
-            <ArrowUpRight size={18} />
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-zinc-950">
-              {payment.type === "confidential"
-                ? "Confidential payment"
-                : "Public payment"}{" "}
-              · {payment.tokenLabel}
-            </p>
-            <p className="mt-0.5 text-xs text-zinc-500">
-              To {payment.counterparty ? shorten(payment.counterparty) : "—"} ·{" "}
-              {new Date(payment.timestamp).toLocaleString()}
-            </p>
-          </div>
-        </div>
-        <span
-          className={`rounded-full px-2.5 py-1 text-xs font-medium capitalize ${statusStyles[payment.status]}`}
-        >
-          {payment.status}
-        </span>
-      </div>
-      <div className="mt-3 flex items-center justify-between gap-3">
-        <p className="text-sm text-zinc-700">
-          {payment.amount ? `${payment.amount} ${payment.tokenLabel}` : "—"}
-        </p>
-        <ReceiptDialog txHash={payment.txHash}>
-          <span className="break-all font-mono text-xs text-zinc-500 underline hover:text-zinc-800">
-            {shorten(payment.txHash)}
-          </span>
-        </ReceiptDialog>
-      </div>
-    </article>
   );
 }
 

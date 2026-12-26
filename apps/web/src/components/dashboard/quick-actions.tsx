@@ -16,19 +16,19 @@ const actions = [
   {
     label: "Receive",
     description: "Receive payments",
-    href: "/payments",
+    href: "/receive",
     icon: ArrowDownLeft,
   },
   {
     label: "Scan QR",
     description: "Pay with QR",
-    href: "/payments",
+    href: "/pay",
     icon: QrCode,
   },
   {
     label: "Request",
     description: "Request money",
-    href: "/payments",
+    href: "/receive#request-payment",
     icon: HandCoins,
   },
 ];

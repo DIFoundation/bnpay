@@ -6,10 +6,6 @@ import { useSearchParams } from "next/navigation";
 import { useAccount, usePublicClient } from "wagmi";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import {
-  loadPaymentHistory,
-  type RecordedPayment,
-} from "@/lib/transaction-history";
-import {
   fetchRegistryActivity,
   type RegistryEntry,
 } from "@/lib/activity-registry";
@@ -22,40 +18,59 @@ const KIND_LABELS: Record<number, string> = {
   4: "Activity",
 };
 
+type TxStatus = "pending" | "success" | "reverted" | "unknown";
+
 export function ReceiptView({ txHash: txHashProp }: { txHash?: string }) {
   const searchParams = useSearchParams();
   const txHash = txHashProp ?? searchParams.get("hash") ?? "";
   const { address, isConnected } = useAccount();
   const publicClient = usePublicClient();
 
-  const [local, setLocal] = useState<RecordedPayment | null>(null);
   const [registry, setRegistry] = useState<RegistryEntry[]>([]);
+  const [txStatus, setTxStatus] = useState<TxStatus>("unknown");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
     async function load() {
       setLoading(true);
-      if (address) {
-        const records = loadPaymentHistory(address);
-        const match = records.find(
-          (r) => r.txHash.toLowerCase() === txHash.toLowerCase(),
-        );
-        if (!cancelled) setLocal(match ?? null);
+      setTxStatus("unknown");
 
-        if (publicClient) {
-          try {
-            const entries = await fetchRegistryActivity(publicClient, address);
-            if (!cancelled) {
-              setRegistry(
-                entries.filter(
-                  (e) => e.refId.toLowerCase() === txHash.toLowerCase(),
-                ),
-              );
-            }
-          } catch {
-            if (!cancelled) setRegistry([]);
+      if (publicClient && txHash) {
+        try {
+          const receipt = await publicClient.getTransactionReceipt({
+            hash: txHash as `0x${string}`,
+          });
+          if (!cancelled) {
+            setTxStatus(
+              receipt.status === "success" ? "success" : "reverted",
+            );
           }
+        } catch {
+          // No receipt yet — check whether the tx exists at all.
+          try {
+            await publicClient.getTransaction({
+              hash: txHash as `0x${string}`,
+            });
+            if (!cancelled) setTxStatus("pending");
+          } catch {
+            if (!cancelled) setTxStatus("unknown");
+          }
+        }
+      }
+
+      if (address && publicClient) {
+        try {
+          const entries = await fetchRegistryActivity(publicClient, address);
+          if (!cancelled) {
+            setRegistry(
+              entries.filter(
+                (e) => e.refId.toLowerCase() === txHash.toLowerCase(),
+              ),
+            );
+          }
+        } catch {
+          if (!cancelled) setRegistry([]);
         }
       }
       if (!cancelled) setLoading(false);
@@ -77,15 +92,21 @@ export function ReceiptView({ txHash: txHashProp }: { txHash?: string }) {
     );
   }
 
+  const statusLabel: Record<TxStatus, string> = {
+    pending: "Pending",
+    success: "Confirmed",
+    reverted: "Failed",
+    unknown: "Not found on this network",
+  };
+  const statusStyle: Record<TxStatus, string> = {
+    pending: "bg-amber-100 text-amber-800",
+    success: "bg-emerald-100 text-emerald-800",
+    reverted: "bg-red-100 text-red-800",
+    unknown: "bg-zinc-100 text-zinc-600",
+  };
+
   return (
     <div className="mx-auto max-w-2xl space-y-6">
-      {/* <Link
-        href="/activity"
-        className="inline-flex items-center gap-2 text-sm font-medium text-zinc-600 hover:text-zinc-900"
-      >
-        <ArrowLeft size={16} /> Back to activity
-      </Link> */}
-
       <section className="rounded-2xl border border-zinc-200 bg-white p-6">
         {!txHashProp && (
           <Link
@@ -106,61 +127,23 @@ export function ReceiptView({ txHash: txHashProp }: { txHash?: string }) {
           <p className="mt-6 text-sm text-zinc-500">
             Connect your wallet to view this receipt.
           </p>
-        ) : !local && registry.length === 0 ? (
+        ) : registry.length === 0 && txStatus === "unknown" ? (
           <p className="mt-6 text-sm text-zinc-500">
-            No BNPay record found for this transaction on this device or in
-            the activity registry. It may be an older transaction or sent
-            outside BNPay.
+            No BNPay record found for this transaction in the activity
+            registry. It may be an older transaction or sent outside BNPay.
           </p>
         ) : (
           <div className="mt-6 space-y-4">
-            {local && (
-              <div className="rounded-xl bg-zinc-50 p-4">
-                <p className="text-xs font-medium text-zinc-500">
-                  Device record
-                </p>
-                <dl className="mt-2 space-y-1.5 text-sm">
-                  <div className="flex justify-between">
-                    <dt className="text-zinc-500">Type</dt>
-                    <dd className="font-medium text-zinc-900">
-                      {local.type === "confidential"
-                        ? "Confidential"
-                        : "Public"}{" "}
-                      · {local.tokenLabel}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-zinc-500">Counterparty</dt>
-                    <dd
-                      className="break-all font-mono text-xs text-zinc-900 cursor-pointer hover:text-zinc-700"
-                      onClick={() => {
-                        navigator.clipboard.writeText(local.counterparty);
-                      }}
-                    >
-                      {local.counterparty}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-zinc-500">Amount</dt>
-                    <dd className="font-medium text-zinc-900">
-                      {local.amount} {local.tokenLabel}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-zinc-500">Status</dt>
-                    <dd className="font-medium capitalize text-zinc-900">
-                      {local.status}
-                    </dd>
-                  </div>
-                  <div className="flex justify-between">
-                    <dt className="text-zinc-500">Time</dt>
-                    <dd className="text-zinc-900">
-                      {new Date(local.timestamp).toLocaleString()}
-                    </dd>
-                  </div>
-                </dl>
-              </div>
-            )}
+            <div className="flex items-center justify-between rounded-xl bg-zinc-50 p-4">
+              <p className="text-xs font-medium text-zinc-500">
+                Transaction status
+              </p>
+              <span
+                className={`rounded-full px-2.5 py-1 text-xs font-medium ${statusStyle[txStatus]}`}
+              >
+                {statusLabel[txStatus]}
+              </span>
+            </div>
 
             {registry.map((e) => (
               <div

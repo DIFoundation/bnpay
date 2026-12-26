@@ -8,26 +8,32 @@ These are verification tasks, not completed integrations. Update each status onl
 - [x] SDK exports inspected
 - [x] Browser-side WASM initialization successful
 - [x] Next.js client component successfully initializes SDK
-- [ ] Anoma backend access confirmed
-- [ ] Anoma indexer access confirmed
+- [x] Anoma backend access confirmed — `pay.v2.prod.heliax.app` open since 2026-12-22
+- [x] Anoma indexer access confirmed — `galileo.v2.prod.heliax.app` open since 2026-12-22
 - [ ] Envio endpoint access confirmed
 - [x] Keyring creation tested (`AnomaIdentity` derives a `UserKeyring` from an IKMF wallet signature via `createUserKeyringFromIkm`)
 - [ ] Keyring recovery/export tested (keyring is memory-only today; re-derivation requires a new wallet signature)
-- [ ] Shielded balance retrieval tested
-- [ ] Private transfer tested
+- [x] Shielded balance retrieval implemented (`getAnomaBalances` in `packages/anoma/src/balances.ts`, decrypts resources client-side)
+- [x] Private transfer implemented (`sendTransfer` in `packages/anoma/src/transfer.ts` + `ShieldedTransfer` UI on `/payments`); gated to BSC mainnet (chain 56), not yet exercised with real funds
 - [ ] Deposit and withdrawal tested
 - [x] Confirm the current `@anomaorg/anoma-app-sdk` package installs under Node.js 22+ and this pnpm workspace.
 - [x] Initialize `initWasm()`/`initSdk()` exactly once in a browser-only lifecycle.
-- [ ] Confirm BNB Smart Chain is present in the SDK supported-chain list.
-- [ ] Obtain Anoma Pay backend, indexer and Envio credentials from Heliax. Investigated 2026-12-21: docs hostnames (`*.anoma.money`) do not resolve; SDK repo example uses `pay.prod.heliax.app` / `galileo.prod.heliax.app` (respond, auth required); the published `@anomaorg/anoma-app-sdk` 2.0.1 does not export the `TransferBackendClient`/`IndexerClient`/`EnvioClient` classes the docs describe. See ADR-009.
+- [x] Confirm BNB Smart Chain is present in the SDK supported-chain list — BSC **mainnet** (chain 56) is enabled; BSC testnet is not (requested from AnomaPay).
+- [x] ~~Obtain Anoma Pay backend, indexer and Envio credentials from Heliax~~ — resolved 2026-12-22: `pay.v2.prod.heliax.app` / `galileo.v2.prod.heliax.app` respond without credentials; the official client was ported into `packages/anoma`. See ADR-009 update.
 - [x] Generate a test keyring without sending key material to any server (IKM derived client-side from wallet signature).
 - [x] Generate and validate a Pay Address (`getPayAddressFromKeyring` + `isValidPayAddress`, QR display at `/receive`).
-- [ ] Complete a testnet deposit, shielded transfer and withdrawal using test assets.
+- [ ] Complete a deposit, shielded transfer and withdrawal — currently mainnet-only (chain 56), so this requires real funds; BSC testnet unsupported by Anoma config.
 - [ ] Record transaction IDs, SDK version, network and observed failure modes.
 
 Important: the official Anoma simple-app guide says backend, indexer and Envio endpoint access is required. SDK installation and local keyring/Pay Address generation alone are not an end-to-end integration.
 
-## A.1 Anoma integration challenges (investigated 2026-12-21)
+## A.1 Anoma integration challenges (investigated 2026-12-21, updated 2026-12-22)
+
+> Update 2026-12-22: the Heliax backend/indexer are now open
+> (`pay.v2.prod.heliax.app`, `galileo.v2.prod.heliax.app`), and the
+> official API client has been ported into `packages/anoma`. Shielded
+> balance + transfer UI is live, gated to BSC mainnet (chain 56).
+> The notes below remain accurate for the 2026-12-21 investigation.
 
 - Service endpoints are credential-gated: docs reference `*.anoma.money`
   hosts that do not resolve; the SDK repo example uses

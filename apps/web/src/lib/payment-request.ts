@@ -23,6 +23,8 @@ export interface UnsignedPaymentRequest {
   recipient: `0x${string}`;
   token: `0x${string}`;
   amount?: string;
+  /** Optional note shown to the payer (max 280 chars). */
+  message?: string;
   expiresAt: number;
 }
 
@@ -45,6 +47,9 @@ export function getPaymentRequestMessage(
     `Recipient: ${request.recipient}`,
     `Token: ${request.token}`,
     `Amount: ${request.amount ?? "ANY"}`,
+    // Only appended when present so requests without a message keep the
+    // original signing format.
+    ...(request.message ? [`Message: ${request.message}`] : []),
     `Expires At: ${request.expiresAt}`,
   ].join("\n");
 }
@@ -109,6 +114,13 @@ export function validatePaymentRequest(
   }
 
   if (
+    data.message !== undefined &&
+    (typeof data.message !== "string" || data.message.length > 280)
+  ) {
+    return { valid: false, error: "Invalid request message." };
+  }
+
+  if (
     typeof data.expiresAt !== "number" ||
     !Number.isSafeInteger(data.expiresAt) ||
     data.expiresAt <= Math.floor(Date.now() / 1000)
@@ -139,6 +151,9 @@ export function validatePaymentRequest(
       token: data.token as `0x${string}`,
       ...(data.amount !== undefined
         ? { amount: data.amount as string }
+        : {}),
+      ...(typeof data.message === "string" && data.message.length > 0
+        ? { message: data.message }
         : {}),
       expiresAt: data.expiresAt,
       signature: data.signature as `0x${string}`,

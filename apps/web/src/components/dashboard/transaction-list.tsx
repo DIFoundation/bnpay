@@ -5,6 +5,16 @@ import { ArrowUpRight, ShieldCheck } from "lucide-react";
 import { useActivity } from "@/lib/use-activity";
 import { ReceiptDialog } from "@/components/activity/receipt-dialog";
 
+const KIND_LABELS = [
+  "Public transfer",
+  "Confidential transfer",
+  "Spending limit set",
+  "Spending check",
+  "Activity",
+];
+
+const ZERO_ADDRESS = "0x0000000000000000000000000000000000000000";
+
 export function TransactionList() {
   const { entries, isConnected } = useActivity();
   const recent = entries.slice(0, 5);
@@ -18,7 +28,7 @@ export function TransactionList() {
           </h2>
           <p className="mt-1 text-xs text-zinc-500">
             {isConnected
-              ? "Your latest onchain and device-recorded payments"
+              ? "Your latest onchain payments and guard events"
               : "Connect a wallet to see activity"}
           </p>
         </div>
@@ -36,59 +46,28 @@ export function TransactionList() {
         </p>
       ) : (
         <div className="space-y-1">
-          {recent.map((entry) => {
-            const isLocal = entry.source === "local";
-            const payment = isLocal ? entry.payment : null;
-            const reg = !isLocal ? entry.entry : null;
-
-            const KIND_LABELS = [
-              "Public transfer",
-              "Confidential transfer",
-              "Spending limit set",
-              "Spending check",
-              "Activity",
-            ];
-
-            const baseLabel = payment
-              ? payment.type === "confidential"
-                ? "Confidential payment"
-                : "Public payment"
-              : KIND_LABELS[reg!.kind] ?? "Activity";
-            const isTransferReg =
-              !payment && (reg!.kind === 0 || reg!.kind === 1);
-            const label = isTransferReg
-              ? `${reg!.incoming ? "Received" : "Sent"} ${baseLabel.toLowerCase()}`
+          {recent.map((reg) => {
+            const isTransfer = reg.kind === 0 || reg.kind === 1;
+            const baseLabel = KIND_LABELS[reg.kind] ?? "Activity";
+            const label = isTransfer
+              ? `${reg.incoming ? "Received" : "Sent"} ${baseLabel.toLowerCase()}`
               : baseLabel;
 
-            const privacy = payment
-              ? payment.type === "confidential"
-                ? "Confidential"
-                : "Public"
-              : reg!.privacy === 1
-                ? "Confidential"
-                : "Public";
+            const privacy = reg.privacy === 1 ? "Confidential" : "Public";
 
-            const zeroAddress =
-              "0x0000000000000000000000000000000000000000";
-            const counterparty = payment?.counterparty ??
-              (reg && reg.counterparty.toLowerCase() !== zeroAddress
+            const counterparty =
+              reg.counterparty.toLowerCase() !== ZERO_ADDRESS
                 ? reg.counterparty
-                : null);
+                : null;
             const amount =
-              payment?.amount && payment.tokenLabel
-                ? `${payment.amount} ${payment.tokenLabel}`
-                : reg && reg.privacy === 0 && reg.amount > 0n
-                  ? `${(Number(reg.amount) / 1_000_000).toLocaleString()} USDC`
-                  : null;
-            const status = payment?.status ?? "confirmed";
-            const txHash = payment?.txHash ?? reg?.refId ?? null;
-            const ts =
-              payment?.timestamp ??
-              (reg ? Number(reg.timestamp) * 1000 : null);
+              reg.privacy === 0 && reg.amount > 0n
+                ? `${(Number(reg.amount) / 1_000_000).toLocaleString()} USDC`
+                : null;
+            const ts = Number(reg.timestamp) * 1000;
 
             return (
               <div
-                key={isLocal ? payment!.id : reg!.id.toString()}
+                key={reg.id.toString()}
                 className="flex items-center justify-between gap-3 border-b border-zinc-100 py-4 last:border-0"
               >
                 <div className="flex min-w-0 items-center gap-3">
@@ -107,10 +86,10 @@ export function TransactionList() {
                       {counterparty
                         ? `${counterparty.slice(0, 8)}...${counterparty.slice(-6)}`
                         : "Onchain"}{" "}
-                      · {ts ? new Date(ts).toLocaleDateString() : "—"}
+                      · {new Date(ts).toLocaleDateString()}
                     </p>
                     <p className="mt-1 text-[10px] text-zinc-400">
-                      {privacy} · {status}
+                      {privacy}
                     </p>
                   </div>
                 </div>
@@ -118,12 +97,12 @@ export function TransactionList() {
                   <p className="text-sm font-semibold text-zinc-900 text-right">
                     {amount ?? "—"}
                   </p>
-                  {txHash && (
-                  <ReceiptDialog txHash={txHash}>
+                  {reg.refId && (
+                    <ReceiptDialog txHash={reg.refId}>
                       <span className="mt-1 inline-block font-mono text-[10px] text-zinc-400 underline text-right">
-                        {txHash.slice(0, 8)}...{txHash.slice(-4)}
+                        {reg.refId.slice(0, 8)}...{reg.refId.slice(-4)}
                       </span>
-                  </ReceiptDialog>
+                    </ReceiptDialog>
                   )}
                 </div>
               </div>

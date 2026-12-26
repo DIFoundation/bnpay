@@ -1,9 +1,8 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useAccount, useChainId, useReadContract, useWaitForTransactionReceipt, useWriteContract } from "wagmi";
 import { isAddress, parseUnits } from "viem";
-import { recordPayment } from "@/lib/transaction-history";
 import { recordActivity } from "@/lib/record-activity";
 
 export const PUBLIC_USDC = "0xF468c93b4F9c5Fc72698d0674B7C5c61ceD124DC" as const;
@@ -64,9 +63,23 @@ export function PublicTransferForm({
     query: { enabled: Boolean(address) },
   });
 
-  const { isLoading: isConfirming } = useWaitForTransactionReceipt({
-    hash: txHash ?? undefined,
-  });
+  const { data: receipt, isLoading: isConfirming } =
+    useWaitForTransactionReceipt({
+      hash: txHash ?? undefined,
+    });
+
+  // Notify only after the transfer is confirmed onchain.
+  const notifiedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (
+      txHash &&
+      receipt?.status === "success" &&
+      notifiedRef.current !== txHash
+    ) {
+      notifiedRef.current = txHash;
+      onSuccess?.(txHash);
+    }
+  }, [txHash, receipt, onSuccess]);
 
   const isCorrectNetwork = chainId === BNB_TESTNET_CHAIN_ID;
   const isPending = isSending || isConfirming;
@@ -127,22 +140,12 @@ export function PublicTransferForm({
       return;
     }
 
-    const sentAmount = amount.trim();
-
     try {
       const hash = await writeContractAsync({
         address: PUBLIC_USDC,
         abi: erc20Abi,
         functionName: "transfer",
         args: [normalizedRecipient, rawAmount],
-      });
-
-      recordPayment(address, {
-        type: "public",
-        tokenLabel: "USDCMock",
-        counterparty: normalizedRecipient as `0x${string}`,
-        amount: sentAmount,
-        txHash: hash,
       });
 
       void recordActivity(writeContractAsync, {
@@ -154,7 +157,6 @@ export function PublicTransferForm({
       });
 
       setTxHash(hash);
-      onSuccess?.(hash);
       if (!recipientLocked) setRecipient("");
       if (!amountLocked) setAmount("");
     } catch (err) {

@@ -1,5 +1,8 @@
 import { WalletConnection } from "@/components/wallet/wallet-connection";
 import { PrivacyCard } from "@/components/dashboard/privacy-card";
+import { ACTIVITY_REGISTRY_ADDRESS } from "@/lib/activity-registry";
+import { PAYMENT_REQUEST_ADDRESS } from "@/lib/payment-requests";
+import { SPENDING_GUARD_ADDRESS } from "@/lib/contracts";
 import { ShieldCheck, Settings } from "lucide-react";
 
 export default function SettingsPage() {
@@ -41,8 +44,9 @@ export default function SettingsPage() {
           <p>
             <span className="font-medium text-zinc-900">Contracts:</span>{" "}
             <span className="break-all font-mono text-xs">
-              SpendingGuard 0x79d74E8799881524de20cc294744137Db840853f ·
-              ActivityRegistry 0x1a5F26cD65Baf462D32236872BDBC0Fa651A21D5
+              SpendingGuard {SPENDING_GUARD_ADDRESS} · ActivityRegistry{" "}
+              {ACTIVITY_REGISTRY_ADDRESS} · PaymentRequest{" "}
+              {PAYMENT_REQUEST_ADDRESS}
             </span>
           </p>
           <p className="flex items-start gap-2 pt-2 text-xs text-zinc-500">

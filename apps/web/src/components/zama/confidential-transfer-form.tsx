@@ -1,10 +1,14 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useConfidentialTransfer } from "@zama-fhe/react-sdk";
 import { isAddress, parseUnits } from "viem";
-import { useAccount, useChainId, useWriteContract } from "wagmi";
-import { recordPayment } from "@/lib/transaction-history";
+import {
+  useAccount,
+  useChainId,
+  useWaitForTransactionReceipt,
+  useWriteContract,
+} from "wagmi";
 import { recordActivity } from "@/lib/record-activity";
 
 interface ConfidentialTransferFormProps {
@@ -47,6 +51,23 @@ export function ConfidentialTransferForm({
 
   const isCorrectNetwork = chainId === BNB_TESTNET_CHAIN_ID;
 
+  const { data: receipt } = useWaitForTransactionReceipt({
+    hash: (txHash as `0x${string}` | null) ?? undefined,
+  });
+
+  // Notify only after the transfer is confirmed onchain.
+  const notifiedRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (
+      txHash &&
+      receipt?.status === "success" &&
+      notifiedRef.current !== txHash
+    ) {
+      notifiedRef.current = txHash;
+      onSuccess?.(txHash);
+    }
+  }, [txHash, receipt, onSuccess]);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
@@ -88,14 +109,6 @@ export function ConfidentialTransferForm({
         amount: rawAmount,
       });
 
-      recordPayment(address, {
-        type: "confidential",
-        tokenLabel: "cUSDCMock",
-        counterparty: normalizedRecipient as `0x${string}`,
-        amount: amount.trim(),
-        txHash: result.txHash,
-      });
-
       void recordActivity(writeContractAsync, {
         kind: "CONFIDENTIAL_TRANSFER",
         refId: result.txHash as `0x${string}`,
@@ -105,7 +118,6 @@ export function ConfidentialTransferForm({
       });
 
       setTxHash(result.txHash);
-      onSuccess?.(result.txHash);
       setRecipient("");
       setAmount("");
     } catch (err) {
